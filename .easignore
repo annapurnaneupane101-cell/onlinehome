@@ -1,0 +1,20 @@
+# EAS Build ignore list — keeps monorepo uploads tiny (~2 MB) while preserving packages/* & apps/*
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+.turbo/
+**/.turbo/
+**/.expo/
+apps/web/.next/
+apps/web/.open-next/
+apps/web/.wrangler/
+apps/web/public/uploads/
+playstore-assets/
+**/android/
+**/ios/
+*.jks
+*.keystore
+*.aab
+*.apk

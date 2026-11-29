@@ -1,0 +1,54 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [".env"],
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "CI",
+    "VERCEL",
+    "VERCEL_*",
+    "ANALYZE",
+    "NEXT_PUBLIC_*",
+    "EXPO_PUBLIC_*",
+    "DATABASE_URL",
+    "DIRECT_URL",
+    "POSTGRES_URL",
+    "SUPABASE_*",
+    "NEXTAUTH_*",
+    "CRON_SECRET",
+    "CRON_TOKEN",
+    "GEO_API_KEY",
+    "GOOGLE_*",
+    "EMAIL_*",
+    "GMAIL_*",
+    "SMTP_*",
+    "SPARROW_*",
+    "ROOMSEWA_*",
+    "ADMIN_*",
+    "VAPID_*",
+    "ESEWA_*",
+    "KHALTI_*",
+    "CHATWOOT_*",
+    "FIXIE_URL",
+    "HTTPS_PROXY",
+    "WEBSITE_URL"
+  ],
+  "tasks": {
+    "db:generate": {
+      "cache": false
+    },
+    "build": {
+      "dependsOn": ["^db:generate", "^build"],
+      "outputs": [".next/**", "!.next/cache/**", ".open-next/**", "dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^db:generate", "^build"]
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

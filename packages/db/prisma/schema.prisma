@@ -1,0 +1,1253 @@
+generator client {
+  provider      = "prisma-client-js"
+  engineType    = "client"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["auth", "public"]
+}
+
+model audit_log_entries {
+  instance_id String?   @db.Uuid
+  id          String    @id @db.Uuid
+  payload     Json?     @db.Json
+  created_at  DateTime? @db.Timestamptz(6)
+  ip_address  String    @default("") @db.VarChar(64)
+
+  @@index([instance_id], map: "audit_logs_instance_id_idx")
+  @@schema("auth")
+}
+
+model flow_state {
+  id                     String                @id @db.Uuid
+  user_id                String?               @db.Uuid
+  auth_code              String
+  code_challenge_method  code_challenge_method
+  code_challenge         String
+  provider_type          String
+  provider_access_token  String?
+  provider_refresh_token String?
+  created_at             DateTime?             @db.Timestamptz(6)
+  updated_at             DateTime?             @db.Timestamptz(6)
+  authentication_method  String
+  auth_code_issued_at    DateTime?             @db.Timestamptz(6)
+  saml_relay_states      saml_relay_states[]
+
+  @@index([created_at(sort: Desc)])
+  @@index([auth_code], map: "idx_auth_code")
+  @@index([user_id, authentication_method], map: "idx_user_id_auth_method")
+  @@schema("auth")
+}
+
+model identities {
+  provider_id     String
+  user_id         String    @db.Uuid
+  identity_data   Json
+  provider        String
+  last_sign_in_at DateTime? @db.Timestamptz(6)
+  created_at      DateTime? @db.Timestamptz(6)
+  updated_at      DateTime? @db.Timestamptz(6)
+  email           String?   @default(dbgenerated("lower((identity_data ->> 'email'::text))"))
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  users           users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([provider_id, provider], map: "identities_provider_id_provider_unique")
+  @@index([email])
+  @@index([user_id])
+  @@schema("auth")
+}
+
+model instances {
+  id              String    @id @db.Uuid
+  uuid            String?   @db.Uuid
+  raw_base_config String?
+  created_at      DateTime? @db.Timestamptz(6)
+  updated_at      DateTime? @db.Timestamptz(6)
+
+  @@schema("auth")
+}
+
+model mfa_amr_claims {
+  session_id            String   @db.Uuid
+  created_at            DateTime @db.Timestamptz(6)
+  updated_at            DateTime @db.Timestamptz(6)
+  authentication_method String
+  id                    String   @id(map: "amr_id_pk") @db.Uuid
+  sessions              sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([session_id, authentication_method], map: "mfa_amr_claims_session_id_authentication_method_pkey")
+  @@schema("auth")
+}
+
+model mfa_challenges {
+  id                     String      @id @db.Uuid
+  factor_id              String      @db.Uuid
+  created_at             DateTime    @db.Timestamptz(6)
+  verified_at            DateTime?   @db.Timestamptz(6)
+  ip_address             String      @db.Inet
+  otp_code               String?
+  web_authn_session_data Json?
+  mfa_factors            mfa_factors @relation(fields: [factor_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "mfa_challenges_auth_factor_id_fkey")
+
+  @@index([created_at(sort: Desc)], map: "mfa_challenge_created_at_idx")
+  @@schema("auth")
+}
+
+model mfa_factors {
+  id                   String           @id @db.Uuid
+  user_id              String           @db.Uuid
+  friendly_name        String?
+  factor_type          factor_type
+  status               factor_status
+  created_at           DateTime         @db.Timestamptz(6)
+  updated_at           DateTime         @db.Timestamptz(6)
+  secret               String?
+  phone                String?
+  last_challenged_at   DateTime?        @unique @db.Timestamptz(6)
+  web_authn_credential Json?
+  web_authn_aaguid     String?          @db.Uuid
+  mfa_challenges       mfa_challenges[]
+  users                users            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, phone], map: "unique_phone_factor_per_user")
+  @@index([user_id, created_at], map: "factor_id_created_at_idx")
+  @@index([user_id])
+  @@schema("auth")
+}
+
+model one_time_tokens {
+  id         String              @id @db.Uuid
+  user_id    String              @db.Uuid
+  token_type one_time_token_type
+  token_hash String
+  relates_to String
+  created_at DateTime            @default(now()) @db.Timestamp(6)
+  updated_at DateTime            @default(now()) @db.Timestamp(6)
+  users      users               @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, token_type])
+  @@index([relates_to], map: "one_time_tokens_relates_to_hash_idx", type: Hash)
+  @@index([token_hash], map: "one_time_tokens_token_hash_hash_idx", type: Hash)
+  @@schema("auth")
+}
+
+model refresh_tokens {
+  instance_id String?   @db.Uuid
+  id          BigInt    @id @default(autoincrement())
+  token       String?   @unique(map: "refresh_tokens_token_unique") @db.VarChar(255)
+  user_id     String?   @db.VarChar(255)
+  revoked     Boolean?
+  created_at  DateTime? @db.Timestamptz(6)
+  updated_at  DateTime? @db.Timestamptz(6)
+  parent      String?   @db.VarChar(255)
+  session_id  String?   @db.Uuid
+  sessions    sessions? @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([instance_id])
+  @@index([instance_id, user_id])
+  @@index([parent])
+  @@index([session_id, revoked])
+  @@index([updated_at(sort: Desc)])
+  @@schema("auth")
+}
+
+model saml_providers {
+  id                String        @id @db.Uuid
+  sso_provider_id   String        @db.Uuid
+  entity_id         String        @unique
+  metadata_xml      String
+  metadata_url      String?
+  attribute_mapping Json?
+  created_at        DateTime?     @db.Timestamptz(6)
+  updated_at        DateTime?     @db.Timestamptz(6)
+  name_id_format    String?
+  sso_providers     sso_providers @relation(fields: [sso_provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([sso_provider_id])
+  @@schema("auth")
+}
+
+model saml_relay_states {
+  id              String        @id @db.Uuid
+  sso_provider_id String        @db.Uuid
+  request_id      String
+  for_email       String?
+  redirect_to     String?
+  created_at      DateTime?     @db.Timestamptz(6)
+  updated_at      DateTime?     @db.Timestamptz(6)
+  flow_state_id   String?       @db.Uuid
+  flow_state      flow_state?   @relation(fields: [flow_state_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sso_providers   sso_providers @relation(fields: [sso_provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([created_at(sort: Desc)])
+  @@index([for_email])
+  @@index([sso_provider_id])
+  @@schema("auth")
+}
+
+model schema_migrations {
+  version String @id @db.VarChar(255)
+
+  @@schema("auth")
+}
+
+model sessions {
+  id             String           @id @db.Uuid
+  user_id        String           @db.Uuid
+  created_at     DateTime?        @db.Timestamptz(6)
+  updated_at     DateTime?        @db.Timestamptz(6)
+  factor_id      String?          @db.Uuid
+  aal            aal_level?
+  not_after      DateTime?        @db.Timestamptz(6)
+  refreshed_at   DateTime?        @db.Timestamp(6)
+  user_agent     String?
+  ip             String?          @db.Inet
+  tag            String?
+  mfa_amr_claims mfa_amr_claims[]
+  refresh_tokens refresh_tokens[]
+  users          users            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([not_after(sort: Desc)])
+  @@index([user_id])
+  @@index([user_id, created_at], map: "user_id_created_at_idx")
+  @@schema("auth")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model sso_domains {
+  id              String        @id @db.Uuid
+  sso_provider_id String        @db.Uuid
+  domain          String
+  created_at      DateTime?     @db.Timestamptz(6)
+  updated_at      DateTime?     @db.Timestamptz(6)
+  sso_providers   sso_providers @relation(fields: [sso_provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([sso_provider_id])
+  @@schema("auth")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model sso_providers {
+  id                String              @id @db.Uuid
+  resource_id       String?
+  created_at        DateTime?           @db.Timestamptz(6)
+  updated_at        DateTime?           @db.Timestamptz(6)
+  saml_providers    saml_providers[]
+  saml_relay_states saml_relay_states[]
+  sso_domains       sso_domains[]
+
+  @@schema("auth")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model users {
+  instance_id                 String?              @db.Uuid
+  id                          String               @id @db.Uuid
+  aud                         String?              @db.VarChar(255)
+  role                        String?              @db.VarChar(255)
+  email                       String?              @unique @db.VarChar(255)
+  encrypted_password          String?              @db.VarChar(255)
+  email_confirmed_at          DateTime?            @db.Timestamptz(6)
+  invited_at                  DateTime?            @db.Timestamptz(6)
+  confirmation_token          String?              @db.VarChar(255)
+  confirmation_sent_at        DateTime?            @db.Timestamptz(6)
+  recovery_token              String?              @db.VarChar(255)
+  recovery_sent_at            DateTime?            @db.Timestamptz(6)
+  email_change_token_new      String?              @db.VarChar(255)
+  email_change                String?              @db.VarChar(255)
+  email_change_sent_at        DateTime?            @db.Timestamptz(6)
+  last_sign_in_at             DateTime?            @db.Timestamptz(6)
+  raw_app_meta_data           Json?
+  raw_user_meta_data          Json?
+  is_super_admin              Boolean?
+  created_at                  DateTime?            @db.Timestamptz(6)
+  updated_at                  DateTime?            @db.Timestamptz(6)
+  phone                       String?              @unique
+  phone_confirmed_at          DateTime?            @db.Timestamptz(6)
+  phone_change                String?              @default("")
+  phone_change_token          String?              @default("") @db.VarChar(255)
+  phone_change_sent_at        DateTime?            @db.Timestamptz(6)
+  confirmed_at                DateTime?            @default(dbgenerated("LEAST(email_confirmed_at, phone_confirmed_at)")) @db.Timestamptz(6)
+  email_change_token_current  String?              @default("") @db.VarChar(255)
+  email_change_confirm_status Int?                 @default(0) @db.SmallInt
+  banned_until                DateTime?            @db.Timestamptz(6)
+  reauthentication_token      String?              @default("") @db.VarChar(255)
+  reauthentication_sent_at    DateTime?            @db.Timestamptz(6)
+  is_sso_user                 Boolean              @default(false)
+  deleted_at                  DateTime?            @db.Timestamptz(6)
+  is_anonymous                Boolean              @default(false)
+  identities                  identities[]
+  mfa_factors                 mfa_factors[]
+  one_time_tokens             one_time_tokens[]
+  sessions                    sessions[]
+  profiles                    profiles?
+  verification_codes          verification_codes[]
+
+  @@index([email])
+  @@index([instance_id])
+  @@index([is_anonymous])
+  @@schema("auth")
+}
+
+model chatwoot_contacts {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  full_name  String?
+  email      String?
+  phone      String?
+
+  @@schema("public")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model listing {
+  id                  BigInt                @id @default(autoincrement())
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  full_address        String?               @db.VarChar
+  coordinates         Json?                 @db.Json
+  createdBy           String                @db.VarChar
+  active              Boolean?              @default(true)
+  propertyType        String?               @default("House") @db.VarChar
+  rooms               Decimal?              @db.Decimal
+  bathrooms           String?               @db.VarChar
+  parking             String?               @db.VarChar
+  area                String?               @db.VarChar
+  price               Float?                @db.Real
+  description         String?
+  profileImage        String?               @db.VarChar
+  fullName            String?               @db.VarChar
+  action              String?               @default("'Rent'::character varying") @db.VarChar
+  gharbeti_number     String?               @db.VarChar
+  real_address_       String?               @db.VarChar
+  gharbeti_name       String?               @db.VarChar
+  phone               String?               @db.VarChar
+  post_title          String?               @db.VarChar
+  sold                Boolean?              @default(false)
+  views               BigInt?
+  khali_hune_date     DateTime?             @db.Date
+  address             String?               @db.VarChar
+  admin_status        String?               @default("Pending")
+  isFeatured          Boolean?              @default(false)
+  petsAllowed         String?               @db.VarChar
+  waterType           water_type_enum[]
+  roomType            String?               @db.VarChar
+  post_title_ne       String?
+  description_ne      String?
+  address_ne          String?
+  location_id         Int?
+  unit_count          Int                   @default(1)
+  facilities          String[]              @default([])
+  is_approx_location  Boolean               @default(true)
+  guest_claim_token   String?
+  owner_user_id       String?               @db.Uuid
+  location            Location?             @relation(fields: [location_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  listingImages       listingImages[]
+  listingVideos       listingVideos[]
+  listing_water_types listing_water_types[]
+  sent_notifications  sent_notifications[]
+
+  @@index([location_id], map: "idx_listing_location_id")
+  @@schema("public")
+}
+
+model listingImages {
+  id         BigInt   @id @default(autoincrement())
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  url        String?  @db.VarChar
+  listing_id BigInt?
+  listing    listing? @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@schema("public")
+}
+
+model listingVideos {
+  id         BigInt   @id(map: "listingvideos_pkey") @default(autoincrement())
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  url        String?  @db.VarChar
+  listing_id BigInt?
+  listing    listing? @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "listingvideos_listing_id_fkey")
+
+  @@schema("public")
+}
+
+model listing_water_types {
+  listing_id    BigInt
+  water_type_id Int
+  listing       listing     @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  water_types   water_types @relation(fields: [water_type_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([listing_id, water_type_id])
+  @@schema("public")
+}
+
+model pending_listings {
+  id                   BigInt                 @id @default(autoincrement())
+  created_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  address              String
+  coordinates          Json?
+  action               String
+  propertytype         String
+  rooms                Int?
+  bathrooms            String?
+  parking              String?
+  area                 String
+  price                Decimal                @db.Decimal(15, 2)
+  post_title           String
+  description          String
+  phone                String
+  createdby            String
+  fullname             String?
+  profileimage         String?
+  status               String?                @default("pending")
+  admin_notes          String?
+  approved_by          String?
+  approved_at          DateTime?              @db.Timestamptz(6)
+  rejected_at          DateTime?              @db.Timestamptz(6)
+  active               Boolean?               @default(true)
+  views                Int?                   @default(0)
+  sold                 Boolean?               @default(false)
+  khali_hune_date      DateTime?              @db.Date
+  post_title_ne        String?
+  description_ne       String?
+  address_ne           String?
+  location_id          Int?
+  unit_count           Int                    @default(1)
+  facilities           String[]               @default([])
+  is_approx_location   Boolean                @default(true)
+  guest_claim_token    String?
+  owner_user_id        String?                @db.Uuid
+  pendinglistingimages pendinglistingimages[]
+
+  @@index([action], map: "idx_pending_listings_action")
+  @@index([created_at(sort: Desc)], map: "idx_pending_listings_created_at")
+  @@index([createdby], map: "idx_pending_listings_created_by")
+  @@index([propertytype], map: "idx_pending_listings_property_type")
+  @@index([status], map: "idx_pending_listings_status")
+  @@schema("public")
+}
+
+model pendinglistingimages {
+  id                 BigInt           @id @default(autoincrement())
+  pending_listing_id BigInt
+  url                String
+  created_at         DateTime?        @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  pending_listings   pending_listings @relation(fields: [pending_listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_pending_listing")
+
+  @@schema("public")
+}
+
+model profiles {
+  id                  String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  full_name           String?
+  email               String    @unique
+  avatar_url          String?
+  email_verified      Boolean?  @default(false)
+  password_updated_at DateTime? @db.Timestamptz(6)
+  latitude            Float?
+  longitude           Float?
+  location_updated_at DateTime? @db.Timestamptz(6)
+  location_permission Boolean?  @default(false)
+  full_address        String?
+  address             String?
+  created_at          DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime? @default(now()) @db.Timestamptz(6)
+  user_role           user_role @default(Buyer)
+  auth_provider       String?   @default("email")
+  phone               String?
+  is_number_verified  Boolean?  @default(false)
+  preferred_locale    String    @default("en")
+  user_id             String    @unique @db.Uuid
+  users               users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_profiles_user_id")
+  @@index([user_role], map: "idx_profiles_user_role")
+  @@schema("public")
+}
+
+model property_requests {
+  id                      String               @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  created_at              DateTime?            @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime?            @default(now()) @db.Timestamptz(6)
+  full_name               String
+  email                   String
+  phone                   String
+  property_type           String
+  location                String
+  coordinates             String?
+  budget                  String
+  financing               Boolean              @default(false)
+  area                    String?
+  area_unit               String?
+  road_width              String?
+  road_width_unit         String?
+  number_of_rooms         Int?
+  number_of_people        String?
+  additional_requirements String?
+  status                  String?              @default("pending")
+  admin_notes             String?
+  hasPaid                 String               @default("no")
+  emailCount              Int                  @default(0)
+  messageCount            Int                  @default(0)
+  lastlistingsent         String?              @db.Uuid
+  sent_notifications      sent_notifications[]
+
+  @@index([created_at], map: "idx_property_requests_created_at")
+  @@index([email], map: "idx_property_requests_email")
+  @@index([location], map: "idx_property_requests_location")
+  @@index([property_type], map: "idx_property_requests_property_type")
+  @@index([status], map: "idx_property_requests_status")
+  @@schema("public")
+}
+
+model requestedproperties {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  created_at             DateTime? @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  fullname               String
+  email                  String
+  phone                  String
+  propertytype           String
+  location               String
+  coordinates            Json
+  budget                 String
+  financing              Boolean?  @default(false)
+  area                   String?
+  areaunit               String?
+  roadwidth              String?
+  roadwidthunit          String?
+  numberofrooms          Int?
+  numberofpeople         Int?
+  additionalrequirements String?
+  sms_sent_status        String?   @default("❌❌❌❌❌")
+  sms_sent_count         Int?      @default(0)
+
+  @@schema("public")
+}
+
+model sent_notifications {
+  id                String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  request_id        String?            @db.Uuid
+  listing_id        BigInt?
+  sent_at           DateTime?          @default(now()) @db.Timestamptz(6)
+  listing           listing?           @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  property_requests property_requests? @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([request_id, listing_id])
+  @@schema("public")
+}
+
+model verification_codes {
+  id         Int       @id @default(autoincrement())
+  email      String
+  code       String
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  expires_at DateTime  @db.Timestamptz(6)
+  verified   Boolean?  @default(false)
+  attempts   Int?      @default(0)
+  user_id    String?   @db.Uuid
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_verification_codes_user_id")
+  @@schema("public")
+}
+
+model water_types {
+  id                  Int                   @id @default(autoincrement())
+  name                String                @unique
+  name_ne             String?
+  listing_water_types listing_water_types[]
+
+  @@schema("public")
+}
+
+model testByAshok {
+  id                String   @id @default(cuid())
+  property_name     String
+  property_type     String
+  property_location String
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@map("testByAshok")
+  @@schema("public")
+}
+
+model subscribers {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email      String   @unique
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  is_active  Boolean  @default(true)
+
+  @@schema("public")
+}
+
+// ============================================================================
+// JOBSEWA MERGED MODELS (17 TABLES IN PUBLIC SCHEMA)
+// ============================================================================
+
+model User {
+  id           Int        @id @default(autoincrement())
+  authUserId   String?    @map("auth_user_id") @db.Uuid
+  name         String
+  userName     String     @map("user_name")
+  email        String     @unique
+  passwordHash String?    @map("password_hash")
+  role         String     @default("applicant")
+  phoneNumber  String?    @map("phone_number")
+  avatarUrl    String?    @map("avatar_url")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  savedJobs    SavedJob[]
+
+  @@map("users")
+  @@schema("public")
+}
+
+model Employer {
+  id                  Int      @id
+  name                String?
+  description         String?
+  avatarUrl           String?  @map("avatar_url")
+  bannerImageUrl      String?  @map("banner_image_url")
+  organizationType    String?  @map("organization_type")
+  teamSize            String?  @map("team_size")
+  yearOfEstablishment Int?     @map("year_of_establishment")
+  websiteUrl          String?  @map("website_url")
+  location            String?
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("employers")
+  @@schema("public")
+}
+
+model Applicant {
+  id            Int      @id
+  biography     String?
+  dateOfBirth   String?  @map("date_of_birth")
+  nationality   String?
+  maritalStatus String?  @map("marital_status")
+  gender        String?
+  education     String?
+  experience    String?
+  websiteUrl    String?  @map("website_url")
+  location      String?
+  resumeUrl     String?  @map("resume_url")
+  resumeName    String?  @map("resume_name")
+  resumeSize    Int?     @map("resume_size")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("applicants")
+  @@schema("public")
+}
+
+model Job {
+  id             Int              @id @default(autoincrement())
+  externalId     String?          @map("external_id")
+  source         String           @default("supabase")
+  title          String
+  titleNe        String?          @map("title_ne")
+  description    String           @default("")
+  descriptionNe  String?          @map("description_ne")
+  companyName    String           @default("Room sewa") @map("company_name")
+  companyLogo    String?          @map("company_logo")
+  companyBanner  String?          @map("company_banner")
+  tags           String?
+  minSalary      Int?             @map("min_salary")
+  maxSalary      Int?             @map("max_salary")
+  salaryCurrency String           @default("NPR") @map("salary_currency")
+  salaryPeriod   String           @default("monthly") @map("salary_period")
+  location       String           @default("Kathmandu, Nepal")
+  locationNe     String?          @map("location_ne")
+  locationId     Int?             @map("location_id")
+  locationRef    Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  jobType        String           @default("full-time") @map("job_type")
+  workType       String           @default("on-site") @map("work_type")
+  jobLevel       String           @default("mid level") @map("job_level")
+  experience     String?
+  minEducation   String?          @map("min_education")
+  isFeatured     Boolean          @default(true) @map("is_featured")
+  isClosed       Boolean          @default(false) @map("is_closed")
+  employerId     Int?             @map("employer_id")
+  expiresAt      DateTime?        @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  applications   JobApplication[]
+  savedBy        SavedJob[]
+
+  @@map("jobs")
+  @@schema("public")
+}
+
+model JobApplication {
+  id             Int      @id @default(autoincrement())
+  jobId          Int      @map("job_id")
+  applicantId    Int      @map("applicant_id")
+  applicantName  String?  @map("applicant_name")
+  applicantEmail String?  @map("applicant_email")
+  applicantPhone String?  @map("applicant_phone")
+  coverLetter    String?  @map("cover_letter")
+  resumeUrl      String?  @map("resume_url")
+  resumeName     String?  @map("resume_name")
+  resumeSize     Int?     @map("resume_size")
+  status         String   @default("APPLIED")
+  appliedAt      DateTime @default(now()) @map("applied_at") @db.Timestamptz(6)
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("job_applications")
+  @@schema("public")
+}
+
+model RoomsewaOption {
+  id                  Int      @id @default(1)
+  categories          Json     @default("[]")
+  jobTypes            Json     @default("[]") @map("job_types")
+  workplaces          Json     @default("[]")
+  salaryPeriods       Json     @default("[]") @map("salary_periods")
+  applicationStatuses Json     @default("[]") @map("application_statuses")
+  syncedAt            DateTime @default(now()) @map("synced_at") @db.Timestamptz(6)
+
+  @@map("roomsewa_options")
+  @@schema("public")
+}
+
+model RoomsewaVacancy {
+  id               BigInt    @id
+  title            String
+  titleNe          String?   @map("title_ne")
+  description      String?
+  descriptionNe    String?   @map("description_ne")
+  category         String?
+  jobType          String?   @map("job_type")
+  workplace        String?
+  openings         Int?      @default(1)
+  salaryMin        Decimal?  @map("salary_min")
+  salaryMax        Decimal?  @map("salary_max")
+  salaryPeriod     String?   @map("salary_period")
+  negotiable       Boolean?  @default(false)
+  experience       String?
+  education        String?
+  skills           String?
+  deadline         DateTime? @db.Timestamptz(6)
+  companyName      String?   @map("company_name")
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  contactNumber    String?   @map("contact_number")
+  photoUrl         String?   @map("photo_url")
+  supabasePhotoUrl String?   @map("supabase_photo_url")
+  filePhoto        String?   @map("file_photo")
+  closed           Boolean?  @default(false)
+  approved         Boolean?  @default(true)
+  employerId       BigInt?   @default(2) @map("employer_id")
+  applicantCount   Int?      @default(0) @map("applicant_count")
+  createdAt        DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+  syncedAt         DateTime  @default(now()) @map("synced_at") @db.Timestamptz(6)
+
+  @@map("roomsewa_vacancies")
+  @@schema("public")
+}
+
+model RoomsewaApplication {
+  id             BigInt    @id
+  jobId          BigInt?   @map("job_id")
+  userId         BigInt?   @default(3) @map("user_id")
+  status         String    @default("APPLIED")
+  note           String?
+  cvFile         String?   @map("cv_file")
+  supabaseCvUrl  String?   @map("supabase_cv_url")
+  applicantName  String?   @map("applicant_name")
+  applicantPhone String?   @map("applicant_phone")
+  applicantEmail String?   @map("applicant_email")
+  createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+  syncedAt       DateTime  @default(now()) @map("synced_at") @db.Timestamptz(6)
+
+  @@map("roomsewa_applications")
+  @@schema("public")
+}
+
+model WhatsappLead {
+  id          Int      @id @default(autoincrement())
+  userId      Int?     @map("user_id")
+  name        String
+  phoneNumber String   @map("phone_number")
+  jobId       Int?     @map("job_id")
+  jobTitle    String?  @map("job_title")
+  companyName String?  @map("company_name")
+  source      String   @default("direct_call")
+  message     String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("whatsapp_leads")
+  @@schema("public")
+}
+
+model SavedJob {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  jobId     Int      @map("job_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@map("saved_jobs")
+  @@schema("public")
+}
+
+model SupportChatSession {
+  id           Int                  @id @default(autoincrement())
+  sessionToken String               @unique @map("session_token")
+  userId       Int?                 @map("user_id")
+  name         String
+  phoneNumber  String               @map("phone_number")
+  status       String               @default("open")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  messages     SupportChatMessage[]
+
+  @@map("support_chat_sessions")
+  @@schema("public")
+}
+
+model SupportChatMessage {
+  id        Int                @id @default(autoincrement())
+  sessionId Int                @map("session_id")
+  sender    String             @default("visitor")
+  content   String
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  session   SupportChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("support_chat_messages")
+  @@schema("public")
+}
+
+model PushSubscription {
+  id          Int      @id @default(autoincrement())
+  userId      Int?     @map("user_id")
+  phoneNumber String?  @map("phone_number")
+  endpoint    String   @unique
+  p256dh      String
+  auth        String
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("push_subscriptions")
+  @@schema("public")
+}
+
+model SupportAdmin {
+  id          Int      @id @default(autoincrement())
+  name        String
+  phoneNumber String   @unique @map("phone_number")
+  email       String?  @unique
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("support_admins")
+  @@schema("public")
+}
+
+model AgencySetting {
+  id                     Int      @id @default(1)
+  unlockOriginalPriceNpr Int      @default(2000) @map("unlock_original_price_npr")
+  unlockFeeNpr           Int      @default(1000) @map("unlock_fee_npr")
+  trainingFeeNpr         Int      @default(500) @map("training_fee_npr")
+  esewaId                String   @default("9851451644") @map("esewa_id")
+  esewaName              String   @default("Ashok Neupane") @map("esewa_name")
+  esewaQrUrl             String   @default("/payments/esewa-qr.jpg") @map("esewa_qr_url")
+  bankName               String   @default("Kumari Bank Limited") @map("bank_name")
+  bankAccountNumber      String   @default("2040182542300001") @map("bank_account_number")
+  bankAccountName        String   @default("ASHOK NEUPANE") @map("bank_account_name")
+  bankAccountType        String   @default("NAGARIK BACHAT KHATA") @map("bank_account_type")
+  bankQrUrl              String   @default("/payments/kumari-bank-qr.jpg") @map("bank_qr_url")
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("agency_settings")
+  @@schema("public")
+}
+
+model JobVacancyUnlock {
+  id              Int      @id @default(autoincrement())
+  jobId           Int      @map("job_id")
+  jobTitle        String   @map("job_title")
+  employerId      Int      @map("employer_id")
+  employerName    String   @map("employer_name")
+  employerPhone   String?  @map("employer_phone")
+  employerEmail   String?  @map("employer_email")
+  serviceMode     String   @default("AGENCY_TRAINING") @map("service_mode")
+  paymentMethod   String?  @map("payment_method")
+  amountNpr       Int      @default(1000) @map("amount_npr")
+  senderPhoneOrId String?  @map("sender_phone_or_id")
+  transactionRef  String?  @map("transaction_ref")
+  screenshotUrl   String?  @map("screenshot_url")
+  isUnlocked      Boolean  @default(false) @map("is_unlocked")
+  status          String   @default("AGENCY_HANDLED") @map("status")
+  approvedById    Int?     @map("approved_by_id")
+  adminNote       String?  @map("admin_note")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([jobId, employerId])
+  @@map("job_vacancy_unlocks")
+  @@schema("public")
+}
+
+model AgencyCandidateTrack {
+  id                Int      @id @default(autoincrement())
+  applicationId     Int      @unique @map("application_id")
+  jobId             Int      @map("job_id")
+  applicantId       Int      @map("applicant_id")
+  stage             String   @default("NEW_APPLICANT") @map("stage")
+  trainingFeePaid   Boolean  @default(false) @map("training_fee_paid")
+  trainingFeeAmount Int?     @map("training_fee_amount")
+  agentNotes        String?  @map("agent_notes")
+  assignedAgentId   Int?     @map("assigned_agent_id")
+  assignedAgentName String?  @map("assigned_agent_name")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("agency_candidate_tracks")
+  @@schema("public")
+}
+
+enum aal_level {
+  aal1
+  aal2
+  aal3
+
+  @@schema("auth")
+}
+
+enum code_challenge_method {
+  s256
+  plain
+
+  @@schema("auth")
+}
+
+enum factor_status {
+  unverified
+  verified
+
+  @@schema("auth")
+}
+
+enum factor_type {
+  totp
+  webauthn
+  phone
+
+  @@schema("auth")
+}
+
+enum one_time_token_type {
+  confirmation_token
+  reauthentication_token
+  recovery_token
+  email_change_token_new
+  email_change_token_current
+  phone_change_token
+
+  @@schema("auth")
+}
+
+enum user_role {
+  Admin
+  Agent
+  Buyer
+
+  @@schema("public")
+}
+
+enum water_type_enum {
+  hour_water_on_tap @map("24 hour water on tap")
+  Storage_water     @map("Storage water")
+  Inar_water        @map("Inar water")
+
+  @@schema("public")
+}
+
+
+// ============================================================================
+// ONLINEHOME TOTAL — SHARED PLATFORM MODELS (6 TABLES)
+// ============================================================================
+
+model UserCapability {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  capability String
+  grantedBy  String?  @map("granted_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, capability], map: "uq_user_capabilities_user_cap")
+  @@index([userId], map: "idx_user_capabilities_user_id")
+  @@index([capability], map: "idx_user_capabilities_capability")
+  @@map("user_capabilities")
+  @@schema("public")
+}
+
+model AuthHandoffToken {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  userId       String    @map("user_id") @db.Uuid
+  sourceOrigin String    @map("source_origin")
+  targetOrigin String    @map("target_origin")
+  nextPath     String    @default("/") @map("next_path")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "idx_auth_handoff_tokens_expires_at")
+  @@index([userId], map: "idx_auth_handoff_tokens_user_id")
+  @@map("auth_handoff_tokens")
+  @@schema("public")
+}
+
+model Location {
+  id                Int               @id @default(autoincrement())
+  slug              String            @unique
+  nameEn            String            @map("name_en")
+  nameNe            String            @map("name_ne")
+  districtEn        String            @map("district_en")
+  districtNe        String            @map("district_ne")
+  provinceEn        String            @map("province_en")
+  provinceNe        String            @map("province_ne")
+  latitude          Float?
+  longitude         Float?
+  isKathmanduValley Boolean           @default(false) @map("is_kathmandu_valley")
+  isPopular         Boolean           @default(false) @map("is_popular")
+  sortOrder         Int               @default(100) @map("sort_order")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  listings          listing[]
+  jobs              Job[]
+  serviceProviders  ServiceProvider[]
+  serviceBookings   ServiceBooking[]
+
+  @@index([isPopular(sort: Desc), sortOrder(sort: Asc)], map: "idx_locations_popular_sort")
+  @@index([isKathmanduValley], map: "idx_locations_valley")
+  @@map("locations")
+  @@schema("public")
+}
+
+model Payment {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idempotencyKey   String    @unique @map("idempotency_key")
+  userId           String?   @map("user_id") @db.Uuid
+  vertical         String
+  purpose          String
+  referenceType    String    @map("reference_type")
+  referenceId      String    @map("reference_id")
+  provider         String
+  amountNpr        Int       @map("amount_npr")
+  currency         String    @default("NPR")
+  status           String    @default("INITIATED")
+  providerTxnUuid  String?   @unique @map("provider_txn_uuid")
+  providerRefId    String?   @map("provider_ref_id")
+  receiptUrl       String?   @map("receipt_url")
+  senderIdentifier String?   @map("sender_identifier")
+  gatewayPayload   Json?     @map("gateway_payload")
+  verifiedByUserId String?   @map("verified_by_user_id") @db.Uuid
+  adminNote        String?   @map("admin_note")
+  verifiedAt       DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt(sort: Desc)], map: "idx_payments_user_created")
+  @@index([vertical, status], map: "idx_payments_vertical_status")
+  @@index([referenceType, referenceId], map: "idx_payments_reference")
+  @@map("payments")
+  @@schema("public")
+}
+
+model DevicePushToken {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  appId      String   @map("app_id")
+  platform   String
+  token      String   @unique
+  locale     String   @default("en")
+  isActive   Boolean  @default(true) @map("is_active")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, isActive], map: "idx_device_push_tokens_user_active")
+  @@map("device_push_tokens")
+  @@schema("public")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId], map: "idx_audit_logs_entity")
+  @@index([createdAt(sort: Desc)], map: "idx_audit_logs_created")
+  @@map("audit_logs")
+  @@schema("public")
+}
+
+// ============================================================================
+// HOME MAINTENANCE VERTICAL MODELS (5 TABLES — MANAGED OFFICE-DISPATCH)
+// ============================================================================
+
+model ServiceCategory {
+  id               Int                       @id @default(autoincrement())
+  slug             String                    @unique
+  nameEn           String                    @map("name_en")
+  nameNe           String                    @map("name_ne")
+  descriptionEn    String?                   @map("description_en")
+  descriptionNe    String?                   @map("description_ne")
+  iconName         String                    @default("wrench") @map("icon_name")
+  inspectionFeeNpr Int                       @default(500) @map("inspection_fee_npr")
+  estimatedMinNpr  Int?                      @map("estimated_min_npr")
+  estimatedMaxNpr  Int?                      @map("estimated_max_npr")
+  isActive         Boolean                   @default(true) @map("is_active")
+  sortOrder        Int                       @default(100) @map("sort_order")
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  providers        ServiceProviderCategory[]
+  bookings         ServiceBooking[]
+
+  @@map("service_categories")
+  @@schema("public")
+}
+
+model ServiceProvider {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String?                   @unique @map("user_id") @db.Uuid
+  fullName           String                    @map("full_name")
+  phone              String
+  email              String?
+  avatarUrl          String?                   @map("avatar_url")
+  baseLocationId     Int?                      @map("base_location_id")
+  bioEn              String?                   @map("bio_en")
+  bioNe              String?                   @map("bio_ne")
+  experienceYears    Int                       @default(0) @map("experience_years")
+  isVerified         Boolean                   @default(true) @map("is_verified")
+  isActive           Boolean                   @default(true) @map("is_active")
+  avgRating          Decimal                   @default(0) @map("avg_rating") @db.Decimal(3, 2)
+  completedJobsCount Int                       @default(0) @map("completed_jobs_count")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  baseLocation       Location?                 @relation(fields: [baseLocationId], references: [id], onDelete: SetNull)
+  categories         ServiceProviderCategory[]
+  bookings           ServiceBooking[]
+  reviews            ServiceReview[]
+
+  @@index([isActive, isVerified], map: "idx_service_providers_active")
+  @@map("service_providers")
+  @@schema("public")
+}
+
+model ServiceProviderCategory {
+  providerId String          @map("provider_id") @db.Uuid
+  categoryId Int             @map("category_id")
+  provider   ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category   ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, categoryId])
+  @@map("service_provider_categories")
+  @@schema("public")
+}
+
+model ServiceBooking {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingCode        String           @unique @map("booking_code")
+  customerUserId     String           @map("customer_user_id") @db.Uuid
+  categoryId         Int              @map("category_id")
+  locationId         Int?             @map("location_id")
+  addressEn          String           @map("address_en")
+  addressNe          String?          @map("address_ne")
+  landmark           String?
+  latitude           Float?
+  longitude          Float?
+  contactName        String           @map("contact_name")
+  contactPhone       String           @map("contact_phone")
+  issueTitleEn       String           @map("issue_title_en")
+  issueTitleNe       String?          @map("issue_title_ne")
+  issueDescriptionEn String           @map("issue_description_en")
+  issueDescriptionNe String?          @map("issue_description_ne")
+  issuePhotos        Json             @default("[]") @map("issue_photos")
+  preferredDate      DateTime         @map("preferred_date") @db.Date
+  preferredSlot      String           @map("preferred_slot")
+  status             String           @default("REQUESTED")
+  assignedProviderId String?          @map("assigned_provider_id") @db.Uuid
+  assignedByAdminId  String?          @map("assigned_by_admin_id") @db.Uuid
+  assignedAt         DateTime?        @map("assigned_at") @db.Timestamptz(6)
+  inspectionFeeNpr   Int              @default(500) @map("inspection_fee_npr")
+  paymentPreference  String           @default("PAY_NOW") @map("payment_preference")
+  inspectionFeePaid  Boolean          @default(false) @map("inspection_fee_paid")
+  finalQuoteNpr      Int?             @map("final_quote_npr")
+  finalPaid          Boolean          @default(false) @map("final_paid")
+  adminNotes         String?          @map("admin_notes")
+  cancellationReason String?          @map("cancellation_reason")
+  completedAt        DateTime?        @map("completed_at") @db.Timestamptz(6)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  category           ServiceCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  location           Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignedProvider   ServiceProvider? @relation(fields: [assignedProviderId], references: [id], onDelete: SetNull)
+  review             ServiceReview?
+
+  @@index([customerUserId, createdAt(sort: Desc)], map: "idx_service_bookings_customer")
+  @@index([status, preferredDate], map: "idx_service_bookings_status_date")
+  @@index([assignedProviderId, status], map: "idx_service_bookings_provider")
+  @@map("service_bookings")
+  @@schema("public")
+}
+
+model ServiceReview {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId      String          @unique @map("booking_id") @db.Uuid
+  customerUserId String          @map("customer_user_id") @db.Uuid
+  providerId     String          @map("provider_id") @db.Uuid
+  rating         Int             @db.SmallInt
+  commentEn      String?         @map("comment_en")
+  commentNe      String?         @map("comment_ne")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  booking        ServiceBooking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  provider       ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, createdAt(sort: Desc)], map: "idx_service_reviews_provider")
+  @@map("service_reviews")
+  @@schema("public")
+}
+
+model PropertyTypeOption {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique
+  nameEn      String   @map("name_en")
+  nameNe      String   @map("name_ne")
+  shortHintEn String?  @map("short_hint_en")
+  shortHintNe String?  @map("short_hint_ne")
+  actionScope String   @default("both") @map("action_scope")
+  iconName    String   @default("home") @map("icon_name")
+  hasUnits    Boolean  @default(true) @map("has_units")
+  sortOrder   Int      @default(100) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("property_types")
+  @@schema("public")
+}
+
+model PropertyFacilityOption {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique
+  nameEn    String   @map("name_en")
+  nameNe    String   @map("name_ne")
+  iconName  String   @default("checkmark-circle") @map("icon_name")
+  sortOrder Int      @default(100) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("property_facilities")
+  @@schema("public")
+}

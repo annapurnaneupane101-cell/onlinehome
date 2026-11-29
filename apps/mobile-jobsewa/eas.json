@@ -1,0 +1,59 @@
+{
+  "cli": {
+    "version": ">= 15.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_JOBSEWA_API_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_API_BASE_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_JOBSEWA_API_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_API_BASE_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_JOBSEWA_API_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_API_BASE_URL": "https://www.jobsewa.org",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
+      }
+    }
+  },
+  "submit": {
+    "alpha": {
+      "android": {
+        "track": "alpha",
+        "releaseStatus": "completed"
+      }
+    },
+    "internal": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
+    "production": {
+      "android": {
+        "track": "production",
+        "releaseStatus": "completed"
+      }
+    }
+  }
+}

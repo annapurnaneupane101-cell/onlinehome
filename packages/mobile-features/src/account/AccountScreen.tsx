@@ -1,0 +1,458 @@
+import React, { useEffect, useState } from "react";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation } from "@tanstack/react-query";
+import {
+  Badge,
+  Button,
+  Card,
+  LocaleToggle,
+  SectionHeader,
+  useTheme,
+  type TextScaleKey,
+} from "@onlinehome/mobile-ui";
+import { useMobileApp } from "../providers/MobileAppProvider";
+import { AppSupportFooter } from "../support/AppSupportFooter";
+import { resolveUserAvatarAndInitials } from "./AccountTabIcon";
+
+export function AccountScreen({
+  onRequireLogin,
+  showGharbetiToggle = true,
+}: {
+  onRequireLogin: () => void;
+  showGharbetiToggle?: boolean;
+}) {
+  const { colors, brandTitle, fs, lh, ico } = useTheme();
+  const {
+    appId,
+    api,
+    authMe,
+    dict,
+    locale,
+    setLocale,
+    textScale,
+    setTextScale,
+    openWebTool,
+    hasCapability,
+    session,
+    signOut,
+    refreshMe,
+  } = useMobileApp();
+  const isJobSewa = appId === "jobsewa_mobile";
+
+  const { avatarUrl, initials } = resolveUserAvatarAndInitials(session, authMe);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [avatarUrl]);
+
+  const enableCapMutation = useMutation({
+    mutationFn: (cap: "employer" | "gharbeti") => api.auth.enableCapability(cap),
+    onSuccess: async () => {
+      await refreshMe();
+      Alert.alert("Updated", "Account capability enabled.");
+    },
+  });
+
+  const scaleOptions: Array<{ key: TextScaleKey; badge: string; labelEn: string; labelNe: string }> = [
+    { key: "compact", badge: "A-", labelEn: "Compact", labelNe: "सानो" },
+    { key: "normal", badge: "A", labelEn: "Normal", labelNe: "मध्यम" },
+    { key: "large", badge: "A+", labelEn: "Large", labelNe: "ठूलो" },
+  ];
+
+  const isStaff = hasCapability("admin", "field_agent");
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={styles.scroll}
+      showsVerticalScrollIndicator={false}
+    >
+      <SectionHeader
+        title={`${brandTitle} · ${dict.nav.account}`}
+        icon="person-circle-outline"
+        right={<LocaleToggle locale={locale} onChange={(l) => void setLocale(l)} />}
+      />
+
+      {!session || !authMe ? (
+        <Card style={{ gap: 14, marginBottom: 14 }}>
+          <View style={styles.guestRow}>
+            <View style={[styles.guestAvatar, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="person-outline" size={ico(28)} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, { color: colors.text, fontSize: fs(20) }]}>
+                {dict.auth.welcomeBack}
+              </Text>
+              <Text
+                style={{
+                  color: colors.textMuted,
+                  fontSize: fs(14),
+                  lineHeight: lh(14),
+                  marginTop: 2,
+                }}
+              >
+                {dict.auth.subtitle}
+              </Text>
+            </View>
+          </View>
+          <Button
+            title={dict.nav.login}
+            icon="log-in-outline"
+            onPress={onRequireLogin}
+          />
+        </Card>
+      ) : (
+        <View style={{ gap: 14, marginBottom: 14 }}>
+          <Card>
+            <View style={styles.profileTop}>
+              {avatarUrl && !avatarImgError ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  onError={() => setAvatarImgError(true)}
+                  resizeMode="cover"
+                  style={[styles.avatarImg, { backgroundColor: colors.primarySoft }]}
+                />
+              ) : (
+                <View style={[styles.avatarFallback, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.avatarInitials, { color: "#ffffff" }]}>
+                    {initials || "U"}
+                  </Text>
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.name, { color: colors.text, fontSize: fs(20) }]}>
+                  {authMe.fullName}
+                </Text>
+                <View style={styles.infoLine}>
+                  <Ionicons name="mail-outline" size={ico(15)} color={colors.textMuted} />
+                  <Text
+                    style={{ color: colors.textMuted, fontSize: fs(14), flex: 1 }}
+                    numberOfLines={1}
+                  >
+                    {authMe.email}
+                  </Text>
+                </View>
+                {authMe.phone ? (
+                  <View style={styles.infoLine}>
+                    <Ionicons name="call-outline" size={ico(15)} color={colors.primary} />
+                    <Text style={{ color: colors.primary, fontSize: fs(14), fontWeight: "700" }}>
+                      {authMe.phone}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+
+            <View style={styles.capsRow}>
+              {authMe.capabilities.map((cap) => (
+                <Badge key={cap} label={cap} tone="primary" icon="checkmark-circle" />
+              ))}
+            </View>
+          </Card>
+
+          <Card style={{ gap: 10 }}>
+            <View style={styles.cardHeadingRow}>
+              <Ionicons name="layers-outline" size={ico(20)} color={colors.primary} />
+              <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+                {dict.auth.capabilities}
+              </Text>
+            </View>
+            {!authMe.isEmployer && (
+              <Button
+                title={dict.auth.enableEmployer}
+                icon="briefcase-outline"
+                variant="outline"
+                loading={enableCapMutation.isPending}
+                onPress={() => enableCapMutation.mutate("employer")}
+              />
+            )}
+            {showGharbetiToggle && !authMe.isGharbeti && (
+              <Button
+                title={dict.auth.enableGharbeti}
+                icon="home-outline"
+                variant="outline"
+                loading={enableCapMutation.isPending}
+                onPress={() => enableCapMutation.mutate("gharbeti")}
+              />
+            )}
+            {authMe.isEmployer && (!showGharbetiToggle || authMe.isGharbeti) ? (
+              <Text style={{ color: colors.textMuted, fontSize: fs(14) }}>
+                {locale === "ne"
+                  ? "सबै प्रमुख मोडहरू सक्रिय छन्।"
+                  : "All self-service modes are active on your account."}
+              </Text>
+            ) : null}
+          </Card>
+
+          {/* Role-Gated Admin & Field Agent Operations (Smart Hybrid WebView) */}
+          {isStaff ? (
+            <Card style={{ gap: 10, borderColor: "#fde68a", backgroundColor: "#fffbeb" }}>
+              <View style={styles.cardHeadingRow}>
+                <Ionicons name="shield-checkmark" size={ico(20)} color="#b45309" />
+                <Text style={[styles.subhead, { color: "#92400e", fontSize: fs(16.5) }]}>
+                  {locale === "ne" ? "एडमिन र एजेन्ट डेस्क" : "Admin & Field Agent Desk"}
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                {hasCapability("admin") ? (
+                  <Button
+                    title="Admin Desk"
+                    icon="speedometer-outline"
+                    size="sm"
+                    onPress={() => openWebTool({ path: "/admin", title: "Admin Control Center" })}
+                    style={{ flex: 1 }}
+                  />
+                ) : null}
+                <Button
+                  title="Agent Desk"
+                  icon="people-outline"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => openWebTool({ path: "/agent", title: "Field Agent Desk" })}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </Card>
+          ) : null}
+
+          <Button
+            title={dict.nav.logout}
+            icon="log-out-outline"
+            variant="danger"
+            onPress={() => void signOut()}
+          />
+        </View>
+      )}
+
+      {/* Display & Text Size Setting Card */}
+      <Card style={{ marginBottom: 14, gap: 12 }}>
+        <View style={styles.cardHeadingRow}>
+          <Ionicons name="text-outline" size={ico(20)} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+              {locale === "ne" ? "अक्षरको आकार (Text Size)" : "Display Text Size"}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: fs(13) }}>
+              {locale === "ne"
+                ? "आँखालाई सजिलो हुने आकार छान्नुहोस्"
+                : "Adjust font clarity across screens & embedded tools"}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.scaleRow}>
+          {scaleOptions.map((opt) => {
+            const active = textScale === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                onPress={() => void setTextScale(opt.key)}
+                style={[
+                  styles.scaleCard,
+                  {
+                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.primarySoft : colors.background,
+                  },
+                ]}
+              >
+                <Text
+                  allowFontScaling={false}
+                  style={{
+                    fontSize: 18,
+                    fontWeight: "900",
+                    color: active ? colors.primary : colors.text,
+                  }}
+                >
+                  {opt.badge}
+                </Text>
+                <Text
+                  allowFontScaling={false}
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "800",
+                    color: active ? colors.primary : colors.textMuted,
+                  }}
+                >
+                  {locale === "ne" ? opt.labelNe : opt.labelEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+
+      {/* Smart Hybrid Tools & Help Shortcuts */}
+      <Card style={{ gap: 8 }}>
+        <View style={[styles.cardHeadingRow, { marginBottom: 4 }]}>
+          <Ionicons name="apps-outline" size={ico(20)} color={colors.primary} />
+          <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+            {locale === "ne" ? "उपयोगी उपकरण र जानकारी" : "Tools & Information"}
+          </Text>
+        </View>
+
+        {(isJobSewa
+          ? [
+              {
+                icon: "help-circle-outline" as const,
+                label: dict.footer.faq,
+                path: "/faq",
+                title: dict.footer.faq,
+              },
+              {
+                icon: "information-circle-outline" as const,
+                label: dict.footer.aboutUs,
+                path: "/about",
+                title: dict.footer.aboutUs,
+              },
+              {
+                icon: "shield-checkmark-outline" as const,
+                label: dict.footer.privacyPolicy,
+                path: "/privacy-policy",
+                title: dict.footer.privacyPolicy,
+              },
+              {
+                icon: "trash-outline" as const,
+                label:
+                  locale === "ne"
+                    ? "खाता र डाटा हटाउने अनुरोध (Account Deletion)"
+                    : "Request Account & Data Deletion",
+                path: "/data-deletion-policy",
+                title: dict.footer.dataDeletion,
+              },
+            ]
+          : [
+              {
+                icon: "map-outline" as const,
+                label: locale === "ne" ? "काठमाडौं नक्सा दृश्य (Map View)" : "Interactive Map View",
+                path: "/all-properties",
+                title: locale === "ne" ? "नक्सा दृश्य" : "Interactive Map View",
+              },
+              {
+                icon: "calculator-outline" as const,
+                label: locale === "ne" ? "किस्ता / EMI क्याल्कुलेटर" : "Kista / EMI Loan Calculator",
+                path: "/kistacalculator",
+                title: locale === "ne" ? "किस्ता क्याल्कुलेटर" : "Kista Loan Calculator",
+              },
+              {
+                icon: "help-circle-outline" as const,
+                label: dict.footer.faq,
+                path: "/faq",
+                title: dict.footer.faq,
+              },
+              {
+                icon: "information-circle-outline" as const,
+                label: dict.footer.aboutUs,
+                path: "/about",
+                title: dict.footer.aboutUs,
+              },
+              {
+                icon: "shield-checkmark-outline" as const,
+                label: dict.footer.privacyPolicy,
+                path: "/privacy-policy",
+                title: dict.footer.privacyPolicy,
+              },
+              {
+                icon: "trash-outline" as const,
+                label:
+                  locale === "ne"
+                    ? "खाता र डाटा हटाउने अनुरोध"
+                    : "Request Account & Data Deletion",
+                path: "/data-deletion-policy",
+                title: dict.footer.dataDeletion,
+              },
+            ]
+        ).map((item) => (
+          <Pressable
+            key={item.path}
+            onPress={() => openWebTool({ path: item.path, title: item.title })}
+            style={({ pressed }) => [
+              styles.toolRow,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.borderSubtle,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <View style={[styles.toolIconCircle, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name={item.icon} size={ico(20)} color={colors.primary} />
+            </View>
+            <Text style={{ flex: 1, color: colors.text, fontSize: fs(15), fontWeight: "700" }}>
+              {item.label}
+            </Text>
+            <Ionicons name="chevron-forward" size={ico(18)} color={colors.textMuted} />
+          </Pressable>
+        ))}
+      </Card>
+
+      <AppSupportFooter />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { padding: 16, paddingBottom: 120 },
+  guestRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  guestAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  profileTop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  avatarImg: { width: 62, height: 62, borderRadius: 31 },
+  avatarFallback: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarInitials: { fontSize: 22, fontWeight: "900" },
+  name: { fontWeight: "900" },
+  infoLine: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+  cardHeadingRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  subhead: { fontWeight: "900" },
+  capsRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 },
+  payRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 11,
+    borderTopWidth: 1,
+  },
+  payIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scaleRow: { flexDirection: "row", gap: 10 },
+  scaleCard: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingVertical: 11,
+    alignItems: "center",
+    gap: 3,
+  },
+  toolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  toolIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

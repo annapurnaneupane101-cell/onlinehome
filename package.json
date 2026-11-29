@@ -1,0 +1,51 @@
+{
+  "name": "onlinehome-total",
+  "version": "3.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "web": "turbo run dev --filter=@onlinehome/web",
+    "dev": "turbo run dev --filter=@onlinehome/web",
+    "dev:web": "turbo run dev --filter=@onlinehome/web",
+    "mobile": "pnpm --filter @onlinehome/mobile-onlinehome start",
+    "mobile:jobs": "pnpm --filter @onlinehome/mobile-jobsewa start",
+    "dev:mobile": "pnpm --filter @onlinehome/mobile-onlinehome start",
+    "dev:mobile-jobs": "pnpm --filter @onlinehome/mobile-jobsewa start",
+    "mobile:jobsewa": "pnpm --filter @onlinehome/mobile-jobsewa start",
+    "build:jobsewa:apk": "pnpm --filter @onlinehome/mobile-jobsewa build:android:preview",
+    "build:jobsewa:aab": "pnpm --filter @onlinehome/mobile-jobsewa build:android:prod",
+    "build:jobsewa:local": "bash scripts/build-jobsewa-aab.sh",
+    "build:onlinehome:apk": "pnpm --filter @onlinehome/mobile-onlinehome build:android:preview",
+    "build:onlinehome:aab": "pnpm --filter @onlinehome/mobile-onlinehome build:android:prod",
+    "env:lock": "node scripts/env-vault.mjs lock",
+    "env:unlock": "node scripts/env-vault.mjs unlock",
+    "build": "turbo run build --filter=@onlinehome/web",
+    "build:all": "turbo run build",
+    "cf:build": "pnpm db:generate && pnpm --filter @onlinehome/web cf:build",
+    "preview": "pnpm db:generate && pnpm --filter @onlinehome/web preview",
+    "deploy": "pnpm db:generate && pnpm --filter @onlinehome/web deploy",
+    "cf:secrets": "node scripts/sync-cloudflare-secrets.mjs",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "db:generate": "pnpm --filter @onlinehome/db db:generate",
+    "db:migrate": "pnpm --filter @onlinehome/db db:migrate:foundation",
+    "db:seed": "pnpm --filter @onlinehome/db db:seed",
+    "db:seed:demo": "pnpm --filter @onlinehome/db db:seed:demo",
+    "db:validate": "pnpm --filter @onlinehome/db db:validate"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "~6.0.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "react": "19.3.0",
+      "react-dom": "19.3.0",
+      "@react-native/codegen": "0.88.1",
+      "@react-native/babel-plugin-codegen": "0.88.1"
+    }
+  }
+}

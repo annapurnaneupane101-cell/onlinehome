@@ -1,0 +1,7 @@
+{
+  "extends": "@onlinehome/config-typescript/library.json",
+  "compilerOptions": {
+    "rootDir": "src"
+  },
+  "include": ["src/**/*.ts"]
+}

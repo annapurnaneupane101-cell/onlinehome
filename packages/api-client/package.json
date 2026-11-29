@@ -1,0 +1,19 @@
+{
+  "name": "@onlinehome/api-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onlinehome/schemas": "workspace:*"
+  },
+  "devDependencies": {
+    "@onlinehome/config-typescript": "workspace:*",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@onlinehome/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "db:generate": "node scripts/run-with-root-env.mjs prisma generate --schema=prisma/schema.prisma",
+    "db:validate": "node scripts/run-with-root-env.mjs prisma validate --schema=prisma/schema.prisma",
+    "db:migrate:foundation": "node scripts/run-with-root-env.mjs node scripts/apply-foundation.mjs",
+    "db:migrate:post-property": "node scripts/run-with-root-env.mjs node scripts/apply-post-property-migration.mjs",
+    "db:seed": "node scripts/run-with-root-env.mjs node prisma/seed.mjs",
+    "db:seed:demo": "node scripts/run-with-root-env.mjs node prisma/seed-demo.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "6.19.3",
+    "@prisma/client": "^6.19.3",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@onlinehome/config-typescript": "workspace:*",
+    "@types/node": "^22.10.7",
+    "@types/pg": "^8.15.5",
+    "prisma": "^6.19.3",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,26 @@
+import type { ApiError } from "@onlinehome/schemas";
+
+export type AppErrorCode = ApiError["error"]["code"];
+
+export class AppError extends Error {
+  public readonly status: number;
+  public readonly code: AppErrorCode;
+  public readonly details?: unknown;
+
+  constructor(
+    status: number,
+    code: AppErrorCode,
+    message: string,
+    details?: unknown,
+  ) {
+    super(message);
+    this.name = "AppError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function isAppError(err: unknown): err is AppError {
+  return err instanceof AppError;
+}

@@ -1,0 +1,52 @@
+{
+  "name": "@onlinehome/mobile-features",
+  "version": "1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./uploads": "./src/uploads/PhotoPickerField.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onlinehome/api-client": "workspace:*",
+    "@onlinehome/i18n": "workspace:*",
+    "@onlinehome/mobile-ui": "workspace:*",
+    "@onlinehome/schemas": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2",
+    "@tanstack/react-query": "^5.108.2"
+  },
+  "peerDependencies": {
+    "@react-native-async-storage/async-storage": "*",
+    "expo-auth-session": "*",
+    "expo-constants": "*",
+    "expo-document-picker": "*",
+    "expo-linking": "*",
+    "expo-localization": "*",
+    "expo-notifications": "*",
+    "expo-secure-store": "*",
+    "expo-web-browser": "*",
+    "react": ">=19.0.0",
+    "react-native": ">=0.80.0",
+    "react-native-safe-area-context": "*",
+    "react-native-webview": "*"
+  },
+  "devDependencies": {
+    "@onlinehome/config-typescript": "workspace:*",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@types/react": "~19.3.0",
+    "expo-auth-session": "~58.0.19",
+    "expo-constants": "~58.0.16",
+    "expo-document-picker": "~58.0.5",
+    "expo-localization": "~58.0.5",
+    "expo-notifications": "~58.1.9",
+    "expo-secure-store": "~58.0.3",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1",
+    "typescript": "~6.0.3"
+  }
+}

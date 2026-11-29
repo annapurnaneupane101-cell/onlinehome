@@ -1,0 +1,23 @@
+{
+  "name": "@onlinehome/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onlinehome/db": "workspace:*",
+    "@onlinehome/i18n": "workspace:*",
+    "@onlinehome/schemas": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "devDependencies": {
+    "@onlinehome/config-typescript": "workspace:*",
+    "@types/node": "^22.10.7",
+    "typescript": "~6.0.3"
+  }
+}
