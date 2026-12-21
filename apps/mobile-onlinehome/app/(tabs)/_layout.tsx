@@ -1,16 +1,22 @@
 import React from "react";
 import { Platform, View } from "react-native";
-import { Tabs, useRouter } from "expo-router";
+import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LocaleToggle, TextScaleButton, useTheme } from "@onlinehome/mobile-ui";
-import { AccountTabIcon, JobSewaTopHeader, useMobileApp } from "@onlinehome/mobile-features";
+import {
+  AccountTabIcon,
+  useAndroidBackExitGuard,
+  useMobileApp,
+} from "@onlinehome/mobile-features";
+
+const ONLINEHOME_SECONDARY_TABS = ["/properties", "/services", "/account"] as const;
 
 export default function OnlineHomeTabsLayout() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { dict, locale, setLocale, textScale, setTextScale } = useMobileApp();
+  useAndroidBackExitGuard(ONLINEHOME_SECONDARY_TABS);
   const iconColor = (c: unknown) => (typeof c === "string" ? c : colors.textMuted);
 
   return (
@@ -94,7 +100,7 @@ export default function OnlineHomeTabsLayout() {
         name="services"
         options={{
           title: dict.nav.maintenance,
-          tabBarLabel: locale === "ne" ? "मर्मत" : "Services",
+          tabBarLabel: locale === "ne" ? "मिस्त्री सेवा" : "Mistri Sewa",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "construct" : "construct-outline"}
@@ -107,27 +113,7 @@ export default function OnlineHomeTabsLayout() {
       <Tabs.Screen
         name="jobs"
         options={{
-          title: "Job Sewa",
-          tabBarLabel: dict.nav.jobs,
-          header: () => (
-            <JobSewaTopHeader
-              showPostJob
-              onPostJob={() =>
-                router.push(`/(tabs)/jobs?tab=employer&post=${Date.now()}`)
-              }
-              locale={locale}
-              onChangeLocale={(l) => void setLocale(l)}
-              textScale={textScale}
-              onChangeTextScale={(s) => void setTextScale(s)}
-            />
-          ),
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "briefcase" : "briefcase-outline"}
-              size={25}
-              color={iconColor(color)}
-            />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen

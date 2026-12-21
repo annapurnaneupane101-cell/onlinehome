@@ -36,10 +36,10 @@ function PaymentResultBody() {
         )}
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <Link
-            href={localizePath("/services")}
+            href={localizePath("/mistri-sewa")}
             className="rounded-xl bg-emerald-700 text-white font-bold px-5 py-2.5 text-sm hover:bg-emerald-800"
           >
-            Home Maintenance
+            Mistri Sewa
           </Link>
           <Link
             href={localizePath("/")}

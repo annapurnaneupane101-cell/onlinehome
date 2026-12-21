@@ -1,21 +1,36 @@
 import React, { useEffect, useState, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { computeApproximateCoordinates } from "@onlinehome/schemas";
 
 const createApproxBadgeIcon = (areaLabel) => {
   const safeLabel = String(areaLabel || "Approximate Area").replace(/</g, "&lt;");
   return L.divIcon({
     className: "approx-map-badge",
     html: `
-      <div style="display:flex;align-items:center;justify-content:center;width:160px;margin-left:-80px;margin-top:-18px;">
+      <div style="display:flex;align-items:center;justify-content:center;width:180px;margin-left:-90px;margin-top:-18px;">
         <div style="background:#047857;color:#ffffff;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;box-shadow:0 6px 18px rgba(4,120,87,0.35);border:2px solid #ffffff;white-space:nowrap;">
-          ~ Approx. ${safeLabel.slice(0, 18)}
+          ~ Approx. ${safeLabel.slice(0, 20)}
         </div>
       </div>
     `,
     iconSize: [0, 0],
     iconAnchor: [0, 0],
+  });
+};
+
+const createExactVerifiedPinIcon = () => {
+  return L.divIcon({
+    className: "exact-verified-map-pin",
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;width:44px;height:52px;position:relative;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="#059669" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 4px 10px rgba(5,150,105,0.45));">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+          <circle cx="12" cy="10" r="3.2" fill="#ffffff"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [44, 52],
+    iconAnchor: [22, 44],
   });
 };
 
@@ -54,7 +69,12 @@ const createCustomIcon = (phoneNumber) => {
   });
 };
 
-function OpenStreetMapSection({ coordinates, listing, approximateMode = false }) {
+function OpenStreetMapSection({
+  coordinates,
+  listing,
+  approximateMode = false,
+  exactUnlocked = false,
+}) {
   const [map, setMap] = useState(null);
   const [dragEnabled, setDragEnabled] = useState(false);
   const mapContainerRef = useRef(null);
@@ -192,10 +212,10 @@ function OpenStreetMapSection({ coordinates, listing, approximateMode = false })
 
     const layers = [];
     const coordinatePoints = [];
-    const useApprox = approximateMode || listing.length === 1;
+    const useApprox = !exactUnlocked && (approximateMode || listing.length === 1);
 
     listing.forEach((item) => {
-      let rawCoords = item.coordinates;
+      let rawCoords = item.coordinates ?? coordinates;
       if (typeof rawCoords === "string") {
         try {
           rawCoords = JSON.parse(rawCoords);
@@ -206,32 +226,50 @@ function OpenStreetMapSection({ coordinates, listing, approximateMode = false })
       const lat = Number(rawCoords?.lat ?? rawCoords?.latitude);
       const lng = Number(rawCoords?.lng ?? rawCoords?.longitude);
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const areaName = String(item.address || "Neighborhood").split(",")[0];
         if (useApprox) {
-          const approx = computeApproximateCoordinates(lat, lng, item.id || item.address || "oh");
-          coordinatePoints.push([approx.lat, approx.lng]);
+          // Coordinates stored in public columns are already deterministically offset (~120m-190m) server-side.
+          // Render a clean 160m privacy circle directly around them without double-distorting.
+          coordinatePoints.push([lat, lng]);
 
-          const circle = L.circle([approx.lat, approx.lng], {
-            radius: approx.radiusMeters,
+          const circle = L.circle([lat, lng], {
+            radius: 160,
             color: "#059669",
             weight: 2.5,
             fillColor: "#10b981",
             fillOpacity: 0.22,
           }).addTo(map);
 
-          const areaName = (item.address || "Neighborhood").split(",")[0];
-          const badge = L.marker([approx.lat, approx.lng], {
+          const badge = L.marker([lat, lng], {
             icon: createApproxBadgeIcon(areaName),
           }).addTo(map);
 
           badge.bindPopup(`
-            <div style="font-size:13px;line-height:1.4;">
-              <strong style="color:#065f46;">Approximate Area Shown on Purpose</strong><br/>
-              <span>${areaName} (~450m privacy zone)</span><br/>
-              <small style="color:#475569;">Exact house address is shared after OnlineHome verification.</small>
+            <div style="font-size:13px;line-height:1.45;max-width:240px;">
+              <strong style="color:#065f46;">~150m Privacy Offset</strong><br/>
+              <span>${areaName.replace(/</g, "&lt;")}</span><br/>
+              <small style="color:#475569;">For exact location, sign in &amp; contact Kalanki Office. Location is intentionally altered to protect privacy.</small>
             </div>
           `);
 
           layers.push(circle, badge);
+        } else if (exactUnlocked) {
+          coordinatePoints.push([lat, lng]);
+          const marker = L.marker([lat, lng], {
+            icon: createExactVerifiedPinIcon(),
+          }).addTo(map);
+
+          const exactLabel = String(item.real_address_ || item.exactAddress || item.address || "Exact Verified Location").replace(/</g, "&lt;");
+          const mapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
+          marker.bindPopup(`
+            <div style="font-size:13px;line-height:1.45;max-width:240px;">
+              <strong style="color:#047857;">Exact Verified Location</strong><br/>
+              <span>${exactLabel}</span><br/>
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;color:#059669;font-weight:700;text-decoration:underline;">Open in Google Maps →</a>
+            </div>
+          `);
+
+          layers.push(marker);
         } else {
           coordinatePoints.push([lat, lng]);
           const marker = L.marker([lat, lng], {
@@ -240,8 +278,8 @@ function OpenStreetMapSection({ coordinates, listing, approximateMode = false })
 
           marker.bindPopup(`
             <div>
-              <h3>${item.post_title || item.title || "Property"}</h3>
-              <p>${item.address || "Approximate area"}</p>
+              <h3>${String(item.post_title || item.title || "Property").replace(/</g, "&lt;")}</h3>
+              <p>${String(item.address || "Approximate area").replace(/</g, "&lt;")}</p>
             </div>
           `);
 
@@ -253,7 +291,7 @@ function OpenStreetMapSection({ coordinates, listing, approximateMode = false })
     // If we have coordinates, center the map
     if (coordinatePoints.length > 0) {
       if (coordinatePoints.length === 1) {
-        map.setView(coordinatePoints[0], useApprox ? 14 : 12);
+        map.setView(coordinatePoints[0], exactUnlocked ? 16 : useApprox ? 15 : 13);
       } else {
         const bounds = L.latLngBounds(coordinatePoints);
         map.fitBounds(bounds, {
@@ -267,21 +305,23 @@ function OpenStreetMapSection({ coordinates, listing, approximateMode = false })
     return () => {
       layers.forEach((layer) => map.removeLayer(layer));
     };
-  }, [map, listing, approximateMode]);
+  }, [map, listing, coordinates, approximateMode, exactUnlocked]);
 
   return (
     <div className="flex flex-col h-full">
-      <h3 className="text-center text-white bg-emerald-900 text-sm sm:text-base font-bold py-2 px-3">
-        {approximateMode || listing?.length === 1
-          ? "Approximate Area (~450m Privacy Circle) · Exact Location Shared After Verification"
-          : "Explore Verified Properties on Map"}
+      <h3 className="text-center text-white bg-emerald-900 text-xs sm:text-sm font-bold py-2 px-3">
+        {exactUnlocked
+          ? "Exact Verified Location Unlocked"
+          : approximateMode || listing?.length === 1
+            ? "Approximate Area (~150m Offset) · Sign in & contact Kalanki Office for exact pin"
+            : "Explore Verified Properties on Map (~150m privacy offset)"}
       </h3>
       <div
         ref={mapContainerRef}
         className="flex-1 overflow-hidden relative"
         style={{
           width: "100%",
-          height: "calc(100% - 40px)",
+          height: "calc(100% - 36px)",
           borderRadius: "1px",
         }}
       ></div>

@@ -15,6 +15,7 @@ import { useMobileApp } from "../providers/MobileAppProvider";
 export function AppSupportFooter() {
   const { appId, api, dict, openWebTool } = useMobileApp();
   const isJobSewa = appId === "jobsewa_mobile";
+  const isMistriSewa = appId === "mistrisewa_mobile";
 
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -24,7 +25,9 @@ export function AppSupportFooter() {
   const whatsappHref = buildPlatformWhatsAppUrl(
     isJobSewa
       ? "Hello Job Sewa, I have a query"
-      : "Hello OnlineHome, I have a query",
+      : isMistriSewa
+        ? "Namaste Mistri Sewa, I need help"
+        : "Hello OnlineHome, I have a query",
   );
 
   const openUrl = async (url: string) => {
@@ -65,7 +68,7 @@ export function AppSupportFooter() {
 
   const legalLinks = [
     { label: dict.footer.aboutUs, path: "/about" },
-    ...(!isJobSewa ? [{ label: dict.footer.ourServices, path: "/our-services" }] : []),
+    ...(!isJobSewa && !isMistriSewa ? [{ label: dict.footer.ourServices, path: "/our-services" }] : []),
     { label: dict.footer.faq, path: "/faq" },
     { label: dict.footer.privacyPolicy, path: "/privacy-policy" },
     { label: dict.footer.dataDeletion, path: "/data-deletion-policy" },
@@ -196,7 +199,11 @@ export function AppSupportFooter() {
         style={styles.mapCard}
       >
         <Text style={styles.sectionLabel}>
-          📍 {isJobSewa ? dict.footer.findUsJobSewa : dict.footer.findUsOnlineHome}
+          📍 {isJobSewa
+            ? dict.footer.findUsJobSewa
+            : isMistriSewa
+              ? "Find Us — Mistri Sewa (Kalanki Office)"
+              : dict.footer.findUsOnlineHome}
         </Text>
         <Text style={styles.mapAddress}>{dict.footer.officeAddress}</Text>
         <View style={styles.mapBtn}>
@@ -219,13 +226,17 @@ export function AppSupportFooter() {
 
       {/* Bottom Copyright + Developer Pill — ALWAYS English (except OnlineHome tagline) */}
       <View style={styles.bottomBar}>
-        {!isJobSewa ? (
+        {!isJobSewa && !isMistriSewa ? (
           <Text style={styles.brandTagline}>
             OnlineHome Nepal — बर्षौं बर्षको बलियो सम्बन्ध
           </Text>
+        ) : isMistriSewa ? (
+          <Text style={styles.brandTagline}>
+            मिस्त्री सेवा (Mistri Sewa) — नेपालभरको भरपर्दो घर मर्मत सेवा
+          </Text>
         ) : null}
         <Text style={styles.copyright}>
-          © {year} {isJobSewa ? "Job Sewa" : "onlinehome.com.np"} · All rights reserved.
+          © {year} {isJobSewa ? "Job Sewa" : isMistriSewa ? "Mistri Sewa · onlinehome.com.np" : "onlinehome.com.np"} · All rights reserved.
         </Text>
         <Pressable
           onPress={() => void openUrl(PLATFORM_SUPPORT_CONFIG.developerGithubUrl)}

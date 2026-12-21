@@ -34,7 +34,7 @@ export function SmartWebViewModal({
   apiBaseUrl: string;
   locale: "en" | "ne";
   textScale: "compact" | "normal" | "large";
-  clientApp: "mobile_onlinehome" | "mobile_jobsewa";
+  clientApp: "mobile_onlinehome" | "mobile_jobsewa" | "mobile_mistrisewa";
   onClose: () => void;
 }) {
   const { colors, ico } = useTheme();
@@ -111,7 +111,12 @@ export function SmartWebViewModal({
               style={[styles.title, { color: colors.text }]}
               numberOfLines={1}
             >
-              {request?.title || (clientApp === "mobile_jobsewa" ? "Job Sewa" : "OnlineHome")}
+              {request?.title ||
+                (clientApp === "mobile_mistrisewa"
+                  ? "Mistri Sewa"
+                  : clientApp === "mobile_jobsewa"
+                    ? "Job Sewa"
+                    : "OnlineHome")}
             </Text>
           </View>
 

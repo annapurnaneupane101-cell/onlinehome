@@ -26,7 +26,8 @@ import {
   useTheme,
   ViewModeToggle,
 } from "@onlinehome/mobile-ui";
-import { StickyPostDock, useMobileApp } from "@onlinehome/mobile-features";
+import { calculateDistanceKm, formatDistanceLabel } from "@onlinehome/schemas";
+import { LocationBar, StickyPostDock, useMobileApp } from "@onlinehome/mobile-features";
 
 const PROPERTY_TYPES = ["All", "Room", "Flat", "House", "Land", "Shutter"] as const;
 
@@ -50,7 +51,7 @@ export default function PropertiesTabScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ action?: string }>();
   const { colors, fs, lh, ico } = useTheme();
-  const { publicData, openWebTool, dict, locale } = useMobileApp();
+  const { publicData, openWebTool, dict, locale, userLocation } = useMobileApp();
 
   const [action, setAction] = useState<"all" | "Rent" | "Sell">("all");
   const [propertyType, setPropertyType] = useState<string>("All");
@@ -87,6 +88,7 @@ export default function PropertiesTabScreen() {
           { backgroundColor: colors.surface, borderBottomColor: colors.borderSubtle },
         ]}
       >
+        <LocationBar compact />
         <View style={styles.searchRow}>
           <SearchBar
             value={search}
@@ -257,8 +259,21 @@ export default function PropertiesTabScreen() {
               }
             />
           }
-          renderItem={({ item }) =>
-            viewMode === "compact" ? (
+          renderItem={({ item }) => {
+            const distanceText =
+              userLocation && item.coordinates
+                ? formatDistanceLabel(
+                    calculateDistanceKm(
+                      userLocation.latitude,
+                      userLocation.longitude,
+                      item.coordinates.lat,
+                      item.coordinates.lng,
+                    ),
+                    locale,
+                  )
+                : null;
+
+            return viewMode === "compact" ? (
               <Pressable
                 onPress={() => router.push(`/property/${item.id}`)}
                 style={({ pressed }) => [
@@ -308,6 +323,17 @@ export default function PropertiesTabScreen() {
                         >
                           {item.address}
                         </Text>
+                        {distanceText ? (
+                          <Text
+                            style={{
+                              color: colors.primary,
+                              fontSize: fs(11.5),
+                              fontWeight: "800",
+                            }}
+                          >
+                            {distanceText}
+                          </Text>
+                        ) : null}
                       </View>
                       <View style={styles.compactSpecs}>
                         <Text style={{ color: colors.primary, fontSize: fs(12.5), fontWeight: "800" }}>
@@ -403,6 +429,26 @@ export default function PropertiesTabScreen() {
                       >
                         {item.address}
                       </Text>
+                      {distanceText ? (
+                        <View
+                          style={{
+                            backgroundColor: colors.primarySoft,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 999,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: colors.primary,
+                              fontSize: fs(12),
+                              fontWeight: "800",
+                            }}
+                          >
+                            {distanceText}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     <View style={[styles.specsRow, { borderTopColor: colors.borderSubtle }]}>
@@ -448,8 +494,8 @@ export default function PropertiesTabScreen() {
                   </View>
                 </Card>
               </Pressable>
-            )
-          }
+            );
+          }}
         />
       )}
 

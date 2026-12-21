@@ -14,6 +14,7 @@ import { RoleOnboardingGate } from "@/components/jobsewa/role-onboarding-gate";
 import { NavbarRoleSwitcher } from "@/components/jobsewa/navbar-role-switcher";
 import { JobSewaMobileStickyHeaderRow } from "@/components/jobsewa/mobile-sticky-post-dock";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
+import LocationChip from "@/components/LocationChip";
 import TextScaleToggle from "@/components/TextScaleToggle";
 
 export default async function Navbar() {
@@ -81,6 +82,11 @@ export default async function Navbar() {
 
         {/* Right Action Buttons */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 md:gap-3 shrink-0">
+          {/* Exact Location Selector */}
+          <div className="hidden sm:block">
+            <LocationChip variant="dark" compact />
+          </div>
+
           {/* Anti-distortion Display Text Size Switcher */}
           <TextScaleToggle variant="dark" />
 

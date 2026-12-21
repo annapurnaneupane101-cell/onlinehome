@@ -16,6 +16,8 @@ import {
   JustInTimeAuthModal,
   type AuthModalOptions,
 } from "@/components/JustInTimeAuthModal";
+import { MandatoryPhoneModal } from "@/components/MandatoryPhoneModal";
+import { isJobSewaHost } from "@/lib/jobsewa/routes";
 
 interface Profile {
   id: string;
@@ -57,7 +59,7 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-const DEFAULT_AVATAR = "https://www.onlinehome.com.np/_next/static/media/logo.5cb5d761.png";
+const DEFAULT_AVATAR = "/logo.png";
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -214,7 +216,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           ? nextPath
           : typeof window !== "undefined"
             ? `${window.location.pathname}${window.location.search}`
-            : "/ne";
+            : "/";
+
+      if (provider === "google" && typeof window !== "undefined") {
+        const isJobSewaContext =
+          isJobSewaHost(window.location.host) ||
+          window.location.pathname === "/jobs" ||
+          window.location.pathname.startsWith("/jobs/") ||
+          targetNext === "/jobs" ||
+          targetNext.startsWith("/jobs/");
+        const portal = isJobSewaContext ? "jobsewa" : "onlinehome";
+        const startUrl = `/api/auth/google/start?portal=${portal}&next=${encodeURIComponent(targetNext)}`;
+        window.location.assign(startUrl);
+        return { data: { provider: "google", url: startUrl }, error: null };
+      }
+
       const redirectTo =
         typeof window !== "undefined"
           ? `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(targetNext)}`
@@ -223,8 +239,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         provider,
         options: {
           redirectTo,
-          queryParams:
-            provider === "google" ? { access_type: "offline", prompt: "consent" } : undefined,
         },
       });
       return { data: res.data, error: res.error };
@@ -324,6 +338,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         onSignUpEmail={signUp}
         onSignInOAuth={signInWithOAuth}
         onSyncProfile={refreshProfile}
+      />
+      <MandatoryPhoneModal
+        open={!loading && Boolean(user && authMe && !authMe.phone?.trim())}
+        fullName={authMe?.fullName || profile?.full_name}
+        email={authMe?.email || user?.email}
+        onSavePhone={async (phone) => {
+          const res = await fetch("/api/v1/auth/me", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ phone }),
+          });
+          const json = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            data?: AuthMeDto;
+            error?: { message?: string };
+          } | null;
+          if (!res.ok || !json?.ok || !json.data) {
+            throw new Error(json?.error?.message || "Could not save phone number.");
+          }
+          setAuthMe(json.data);
+          await refreshProfile();
+        }}
+        onSignOut={signOut}
       />
     </AuthContext.Provider>
   );

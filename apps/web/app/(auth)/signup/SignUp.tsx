@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
+import { ENABLE_FACEBOOK_AUTH } from "@/lib/auth/flags";
+import { isValidContactPhone, normalizeContactPhone } from "@onlinehome/schemas";
 import { toast } from "sonner";
 import {
   Eye,
@@ -12,6 +14,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   User as UserIcon,
   UserPlus,
@@ -49,8 +52,10 @@ const SignUp = () => {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<"email" | "google" | "facebook" | null>(
     null,
   );
@@ -66,11 +71,12 @@ const SignUp = () => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return (
       emailRegex.test(email) &&
+      isValidContactPhone(phoneNumber) &&
       password.length >= 6 &&
       firstName.trim().length >= 2 &&
       lastName.trim().length >= 2
     );
-  }, [firstName, lastName, email, password]);
+  }, [firstName, lastName, email, phoneNumber, password]);
 
   useEffect(() => {
     setIsFormValid(validateForm());
@@ -108,6 +114,7 @@ const SignUp = () => {
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             email: email.trim().toLowerCase(),
+            phoneNumber: normalizeContactPhone(phoneNumber),
             password,
           }),
         });
@@ -138,7 +145,7 @@ const SignUp = () => {
         setPendingProvider(null);
       }
     },
-    [firstName, lastName, email, password, isFormValid, isLoading, router, localizePath, formatErrorMessage],
+    [firstName, lastName, email, phoneNumber, password, isFormValid, isLoading, router, localizePath, formatErrorMessage],
   );
 
   const handleOAuth = useCallback(
@@ -184,7 +191,7 @@ const SignUp = () => {
 
       <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-7 px-5 sm:px-8 shadow-xl shadow-slate-900/5 border border-slate-200/90 rounded-3xl space-y-5">
-          {/* Large Official Google & Facebook Sign-Up Buttons */}
+          {/* Hero 1-Tap Google Sign-Up */}
           <div className="space-y-3">
             <button
               type="button"
@@ -200,30 +207,46 @@ const SignUp = () => {
               <span>{dict.auth.continueGoogle}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => void handleOAuth("facebook")}
-              disabled={isLoading}
-              className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
-            >
-              {pendingProvider === "facebook" ? (
-                <Loader2 className="h-6 w-6 animate-spin text-white" />
-              ) : (
-                <FacebookIcon />
-              )}
-              <span>{dict.auth.continueFacebook}</span>
-            </button>
+            {ENABLE_FACEBOOK_AUTH && (
+              <button
+                type="button"
+                onClick={() => void handleOAuth("facebook")}
+                disabled={isLoading}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                {pendingProvider === "facebook" ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
+                ) : (
+                  <FacebookIcon />
+                )}
+                <span>{dict.auth.continueFacebook}</span>
+              </button>
+            )}
+
+            {!showEmailForm && (
+              <button
+                type="button"
+                onClick={() => setShowEmailForm(true)}
+                disabled={isLoading}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 py-3 text-base font-extrabold text-slate-800 hover:bg-slate-100 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                <Mail className="h-5 w-5 text-emerald-700" />
+                <span>{dict.auth.continueEmail}</span>
+              </button>
+            )}
           </div>
 
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-slate-200" />
-            <span className="bg-white px-3 text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap">
-              {dict.auth.orEmail}
-            </span>
-            <div className="w-full border-t border-slate-200" />
-          </div>
+          {showEmailForm && (
+            <>
+              <div className="relative flex items-center justify-center">
+                <div className="w-full border-t border-slate-200" />
+                <span className="bg-white px-3 text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap">
+                  {dict.auth.orEmail}
+                </span>
+                <div className="w-full border-t border-slate-200" />
+              </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="firstName" className="block text-sm font-bold text-slate-800 mb-1.5">
@@ -296,6 +319,29 @@ const SignUp = () => {
             </div>
 
             <div>
+              <label htmlFor="phoneNumber" className="block text-sm font-bold text-slate-800 mb-1.5">
+                {dict.auth.contactPhoneRequired}
+              </label>
+              <div className="relative">
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
+                <input
+                  id="phoneNumber"
+                  type="tel"
+                  required
+                  value={phoneNumber}
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    setError("");
+                  }}
+                  disabled={isLoading}
+                  autoComplete="tel"
+                  placeholder={dict.auth.phonePlaceholder}
+                  className="block w-full min-h-[50px] pl-11 pr-4 py-3 border-2 border-slate-200 rounded-2xl text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                />
+              </div>
+            </div>
+
+            <div>
               <label htmlFor="password" className="block text-sm font-bold text-slate-800 mb-1.5">
                 {dict.auth.password}
               </label>
@@ -362,6 +408,8 @@ const SignUp = () => {
               <span>{pendingProvider === "email" ? "Creating account..." : dict.auth.signUp}</span>
             </button>
           </form>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 export async function POST(request) {
   try {
     const supabase = await createClient();
-    const { firstName, lastName, email, password } = await request.json();
+    const { firstName, lastName, email, password, phoneNumber } = await request.json();
+    const cleanedPhone = typeof phoneNumber === "string" ? phoneNumber.trim() : "";
 
     // Comprehensive input validation
     if (!firstName || !lastName || !email || !password) {
@@ -55,6 +56,7 @@ export async function POST(request) {
           full_name: `${firstName} ${lastName}`,
           firstName,
           lastName,
+          ...(cleanedPhone ? { phoneNumber: cleanedPhone } : {}),
         },
         // Disable email verification
         emailRedirectTo: null,
@@ -98,6 +100,7 @@ export async function POST(request) {
           user_id: data.user.id,
           full_name: `${firstName} ${lastName}`,
           email: email,
+          ...(cleanedPhone ? { phone: cleanedPhone } : {}),
           user_role: "Buyer",
           auth_provider: "email",
           email_verified: false,

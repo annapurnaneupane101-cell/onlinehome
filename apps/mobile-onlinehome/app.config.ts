@@ -39,34 +39,94 @@ function readRootPublicEnv(): Record<string, string> {
 const rootPub = readRootPublicEnv();
 const env = (key: string) => process.env[key] || rootPub[key] || "";
 
+const ANDROID_PACKAGE = "com.org.onlinehome";
+
+function resolveMatchingGoogleServicesPath(): string | undefined {
+  const candidates = [
+    process.env.GOOGLE_SERVICES_JSON,
+    path.resolve(__dirname, "google-services.json"),
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(candidate, "utf8")) as {
+        client?: Array<{ client_info?: { android_client_info?: { package_name?: string } } }>;
+      };
+      const hasMatchingClient = parsed.client?.some(
+        (c) => c.client_info?.android_client_info?.package_name === ANDROID_PACKAGE,
+      );
+      if (hasMatchingClient) {
+        return candidate === path.resolve(__dirname, "google-services.json")
+          ? "./google-services.json"
+          : candidate;
+      }
+    } catch {
+      // Ignore invalid JSON and continue checking candidates
+    }
+  }
+  return undefined;
+}
+
+const googleServicesPath = resolveMatchingGoogleServicesPath();
+const easProjectId =
+  env("EXPO_PUBLIC_ONLINEHOME_EAS_PROJECT_ID") ||
+  env("EXPO_PUBLIC_EAS_PROJECT_ID") ||
+  "e1cb8c6b-0962-44d7-8989-c057dd715d72";
+
 const config: ExpoConfig = {
-  name: "OnlineHome Nepal",
+  name: "Online Home",
   slug: "onlinehome-nepal",
-  version: "1.0.0",
+  owner: "ashokabrother",
+  version: "2.1.0",
   orientation: "portrait",
   scheme: "onlinehome",
   icon: "./assets/icon.png",
   userInterfaceStyle: "light",
   ios: {
     supportsTablet: true,
-    bundleIdentifier: "np.com.onlinehome.app",
+    bundleIdentifier: "com.org.onlinehome",
+    associatedDomains: ["applinks:onlinehome.com.np", "applinks:www.onlinehome.com.np"],
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        "OnlineHome uses your location to show nearby rooms, flats, and home maintenance services.",
+        "Online Home uses your exact location to show nearby rooms, properties, and Mistri Sewa technicians.",
       NSPhotoLibraryUsageDescription:
-        "Upload photos for property listings and home maintenance issues.",
+        "Upload photos for property listings and Mistri Sewa maintenance requests.",
     },
   },
   android: {
-    package: "np.com.onlinehome.app",
+    package: ANDROID_PACKAGE,
+    // Highest existing versionCode across all tracks in Play Console is 66 (Internal testing).
+    versionCode: 67,
+    ...(googleServicesPath ? { googleServicesFile: googleServicesPath } : {}),
     adaptiveIcon: {
-      foregroundImage: "./assets/icon.png",
-      backgroundColor: "#047857",
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#ffffff",
     },
     permissions: [
       "ACCESS_FINE_LOCATION",
       "ACCESS_COARSE_LOCATION",
       "POST_NOTIFICATIONS",
+    ],
+    blockedPermissions: [
+      "com.google.android.gms.permission.AD_ID",
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+    ],
+    intentFilters: [
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: [
+          { scheme: "https", host: "onlinehome.com.np", pathPrefix: "/view-listing" },
+          { scheme: "https", host: "onlinehome.com.np", pathPrefix: "/mistri-sewa" },
+          { scheme: "https", host: "onlinehome.com.np", pathPrefix: "/all-properties" },
+          { scheme: "https", host: "onlinehome.com.np", pathPrefix: "/rent" },
+          { scheme: "https", host: "onlinehome.com.np", pathPrefix: "/buy" },
+        ],
+        category: ["BROWSABLE", "DEFAULT"],
+      },
     ],
   },
   web: {
@@ -78,9 +138,17 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        image: "./assets/icon.png",
+        image: "./assets/splash-icon.png",
         resizeMode: "contain",
-        backgroundColor: "#047857",
+        backgroundColor: "#ffffff",
+      },
+    ],
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission:
+          "Online Home uses your exact location to show nearby rooms, properties, and Mistri Sewa technicians.",
+        isAndroidBackgroundLocationEnabled: false,
       },
     ],
     "expo-secure-store",
@@ -100,6 +168,7 @@ const config: ExpoConfig = {
       env("EXPO_PUBLIC_SUPABASE_ANON_KEY") ||
       env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ||
       env("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+    ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },
 };
 

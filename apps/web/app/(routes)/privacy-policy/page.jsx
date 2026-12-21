@@ -1,130 +1,201 @@
 import React from "react";
+import Link from "next/link";
 import {
   ShieldCheckIcon,
   DocumentTextIcon,
-  FingerPrintIcon,
   LockClosedIcon,
-  UserIcon,
-  PhoneIcon
+  MapPinIcon,
+  TrashIcon,
+  PhoneIcon,
+  EnvelopeIcon,
 } from "@heroicons/react/24/outline";
 
-export default function PrivacyPolicy() {
-  const policies = [
-    {
-      title: "तपाईंको जानकारी कसरी संकलन गरिन्छ ?",
-      description:
-        "तपाईंले हामीलाई प्रदान गरेको जानकारी तेस्रो पक्षसँग संग कदापि शेयर गरिनेछैन, हामी तपाईंको व्यक्तिगत जानकारीलाई तपाईंको सेवा अनुभवलाई अनुकूलन गर्न, तपाईंको प्रोफाइल बनाउन, र तपाईंलाई आवश्यक सम्पत्तिको जानकारी प्रदान गर्नको लागि संकलन गर्छौं। यो जानकारीमा तपाईंको नाम, इमेल ठेगाना, फोन नम्बर, र तपाईंको रुचि भएका सम्पत्तिहरू समावेश हुन सक्छ ।",
-      icon: DocumentTextIcon,
-      color: "blue"
-    },
-    {
-      title: "हामीले तपाईंको जानकारी कसरी प्रयोग गर्छौं?",
-      description:
-        "तपाईंले प्रदान गरेको जानकारीलाई हामी तपाईंलाई उपयुक्त सम्पत्तिहरूको सुझाव दिन, मार्केटिंग ईमेलहरू पठाउन, र वेबसाइटको प्रदर्शनलाई सुधार गर्न प्रयोग गर्छौं। तपाईंले हामीलाई प्रदान गरेको जानकारी तेस्रो पक्षसँग साझा गरिँदैन",
-      icon: UserIcon,
-      color: "indigo"
-    },
-    {
-      title: "कुकीहरू र ट्र्याकिङ टेक्नोलोजी",
-      description:
-        "हाम्रो वेबसाइटमा तपाईंको अनुभवलाई सुधार गर्न र तपाईंको प्राथमिकतालाई ट्र्याक गर्नका लागि हामी कुकीहरू प्रयोग गर्छौं। कुकीहरूले तपाईंको ब्राउजिङ अनुभवलाई अनुकूलित गर्न र तपाईंलाई पहिचान गर्न मद्दत पुर्‍याउँछ।",
-      icon: FingerPrintIcon,
-      color: "purple"
-    },
-    {
-      title: "तपाईंको जानकारीको सुरक्षाको लागि हामी के गर्छौं?",
-      description:
-        "हामी तपाईंको व्यक्तिगत जानकारीलाई सुरक्षित राख्न उच्च स्तरको सुरक्षा प्रविधिहरू प्रयोग गर्छौं। तपाईंको डाटा अनधिकृत पहुँच, परिवर्तन, वा नष्ट हुनबाट सुरक्षित छ।",
-      icon: LockClosedIcon,
-      color: "green"
-    },
-    {
-      title: "तपाईंको अधिकारहरू",
-      description:
-        "तपाईंलाई तपाईंको व्यक्तिगत जानकारीमा पहुँच गर्न, सुधार गर्न, वा हटाउन अनुरोध गर्ने अधिकार छ। यदि तपाईंले हामीसँग आफ्नो जानकारीको प्रयोग सम्बन्धी कुनै प्रश्न वा चिन्ता राख्नुहुन्छ भने, कृपया हामीलाई सम्पर्क गर्न नहिचकिचाउनुहोस्।",
-      icon: ShieldCheckIcon,
-      color: "amber"
-    },
-    {
-      title: "सम्पर्क जानकारी",
-      description:
-        "यदि तपाईं हाम्रो गोपनीयता नीतिबारे थप जानकारी चाहनुहुन्छ भने, कृपया हामीलाई फोन नम्बर +977 9851-331644 मा सम्पर्क गर्नुहोस्, वा हाम्रो इमेल nepalhomeland100@gmail.com मार्फत सन्देश पठाउन सक्नुहुन्छ।",
-      icon: PhoneIcon,
-      color: "red"
-    },
-  ];
+export const metadata = {
+  title: "Privacy Policy | OnlineHome Nepal & Mistri Sewa",
+  description:
+    "Official Privacy Policy for Online Home (com.org.onlinehome), Mistri Sewa (np.com.mistrisewa.app), and onlinehome.com.np operated by Ashok Neupane in Kathmandu, Nepal.",
+  alternates: {
+    canonical: "https://onlinehome.com.np/privacy-policy",
+  },
+};
 
+export default function PrivacyPolicyPage() {
   return (
-    <div className="bg-gradient-to-b from-blue-50 to-white py-16 px-4">
-      <div className="container mx-auto max-w-5xl">
-        {/* Header Section */}
-        <div className="text-center mb-12 relative">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-24 h-24 bg-blue-500/10 rounded-full blur-3xl"></div>
+    <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white py-12 sm:py-16 px-4">
+      <div className="container mx-auto max-w-4xl space-y-8">
+        {/* Header */}
+        <header className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm">
+          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-blue-800 mb-4">
+            <ShieldCheckIcon className="h-4 w-4" />
+            <span>OnlineHome Nepal · Mistri Sewa · onlinehome.com.np</span>
           </div>
-          <div className="relative">
-            <div className="inline-flex items-center justify-center bg-blue-100 text-blue-700 rounded-full px-4 py-1.5 mb-4">
-              <ShieldCheckIcon className="w-5 h-5 mr-2" />
-              <span className="text-sm font-medium">OnlineHome Nepal</span>
-            </div>
-            <h1 className="text-3xl md:text-5xl font-bold text-gray-900 mb-4">
-              गोपनीयता <span className="text-blue-600">नीति</span>
-            </h1>
-            <p className="max-w-2xl mx-auto text-lg text-gray-600">
-              हामी तपाईंको निजी जानकारीको सुरक्षालाई अत्यन्तै महत्व दिन्छौं र तपाईंको विश्वास कायम राख्न प्रतिबद्ध छौं।
-            </p>
-          </div>
-        </div>
-
-        {/* Policies Section */}
-        <div className="grid gap-8 md:grid-cols-2">
-          {policies.map((policy, index) => (
-            <div 
-              key={index} 
-              className="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow duration-300 overflow-hidden border border-gray-100 group"
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            Privacy Policy / गोपनीयता नीति
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-slate-600">
+            Effective Date: <strong>December 21, 2026</strong> · Developer:{" "}
+            <strong>Ashok Neupane</strong> · Apps Covered:{" "}
+            <strong>Online Home (com.org.onlinehome)</strong> &amp;{" "}
+            <strong>Mistri Sewa: Nepal Home Repair (np.com.mistrisewa.app)</strong>
+          </p>
+          <p className="mt-4 text-sm sm:text-base text-slate-700 leading-relaxed">
+            This Privacy Policy describes how <strong>OnlineHome Nepal</strong> (
+            <code>onlinehome.com.np</code>), the <strong>Online Home</strong> Android app (
+            <code>com.org.onlinehome</code>), and the <strong>Mistri Sewa</strong> Android app (
+            <code>np.com.mistrisewa.app</code>) collect, use, store, protect, and delete user
+            information. (For Job Sewa, see{" "}
+            <a
+              href="https://www.jobsewa.org/privacy-policy"
+              className="font-semibold text-blue-700 underline underline-offset-4"
             >
-              <div className="p-6">
-                <div className="flex items-center mb-4">
-                  <div className={`bg-${policy.color}-100 p-3 rounded-lg text-${policy.color}-600`}>
-                    <policy.icon className="w-6 h-6" />
-                  </div>
-                  <h3 className="text-xl font-bold text-gray-800 ml-4">
-                    {policy.title}
-                  </h3>
-                </div>
-                <div className="prose prose-lg max-w-none text-gray-600">
-                  <p>{policy.description}</p>
-                </div>
+              jobsewa.org/privacy-policy
+            </a>
+            .)
+          </p>
+        </header>
+
+        {/* Sections */}
+        <section className="space-y-6">
+          <article className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700">
+                <DocumentTextIcon className="h-6 w-6" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-900">
+                1. Information We Collect (हामीले संकलन गर्ने जानकारी)
+              </h2>
+            </div>
+            <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
+              Guests can browse properties and Mistri Sewa home repair categories without signing
+              in. When you create an account, post a property listing, request a home repair
+              technician, or register as a Mistri partner, we collect only the details needed to
+              deliver the service:
+            </p>
+            <ul className="list-disc pl-5 space-y-2 text-sm sm:text-base text-slate-700 leading-relaxed">
+              <li>
+                <strong>Account &amp; Contact Information:</strong> Full name, email address,
+                account User ID (via Email/Password or Google Sign-In powered by Supabase Auth),
+                and contact phone number for property visits and technician arrival coordination.
+              </li>
+              <li>
+                <strong>Foreground Location (When App Is In Use Only):</strong> Approximate or
+                precise foreground location (<code>ACCESS_COARSE_LOCATION</code> /{" "}
+                <code>ACCESS_FINE_LOCATION</code>) only when you grant permission, to show nearby
+                properties and match nearby Mistri technicians. We <strong>never</strong> access
+                background location (<code>ACCESS_BACKGROUND_LOCATION</code> is explicitly blocked).
+              </li>
+              <li>
+                <strong>User-Selected Photos:</strong> Optional property listing photos or broken
+                item photos you explicitly pick via the Android System Photo Picker (no broad media
+                library permissions such as <code>READ_MEDIA_IMAGES</code> or{" "}
+                <code>READ_MEDIA_VIDEO</code> are requested).
+              </li>
+              <li>
+                <strong>Push Notification Token:</strong> Optional notification token (
+                <code>POST_NOTIFICATIONS</code>) used strictly for booking status updates,
+                technician arrival alerts, and listing updates.
+              </li>
+            </ul>
+          </article>
+
+          <article className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
+                <LockClosedIcon className="h-6 w-6" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-900">
+                2. Privacy Protections, Zero Ads &amp; Data Security
+              </h2>
+            </div>
+            <ul className="list-disc pl-5 space-y-2 text-sm sm:text-base text-slate-700 leading-relaxed">
+              <li>
+                <strong>Property &amp; Homeowner Privacy:</strong> Landlord phone numbers (
+                <code>gharbeti_number</code>) and exact addresses are restricted to vetted staff
+                coordination. On Mistri Sewa, only an approximate neighborhood preview (~150m
+                offset) is shown while broadcasting; your exact house pin and phone unlock only for
+                the single Mistri you confirm.
+              </li>
+              <li>
+                <strong>No Third-Party Ads or Advertising ID:</strong> Our apps contain{" "}
+                <strong>zero third-party ads</strong>, explicitly block{" "}
+                <code>com.google.android.gms.permission.AD_ID</code>, and never sell personal data
+                to third parties.
+              </li>
+              <li>
+                <strong>Encryption &amp; Trusted Infrastructure:</strong> All traffic is encrypted
+                in transit via <strong>HTTPS / TLS</strong>. Infrastructure is operated via
+                Supabase (auth, database, storage), Firebase Cloud Messaging (push alerts), and
+                Vercel (hosting).
+              </li>
+            </ul>
+          </article>
+
+          <article className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-rose-50 p-2.5 text-rose-700">
+                <TrashIcon className="h-6 w-6" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-900">
+                3. Data Retention, Account Deletion &amp; Children&apos;s Privacy
+              </h2>
+            </div>
+            <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
+              You may access, update, or permanently delete your account and associated data at any
+              time via our{" "}
+              <Link
+                href="/data-deletion-policy"
+                className="font-bold text-blue-700 underline underline-offset-4 hover:text-blue-900"
+              >
+                Account &amp; Data Deletion Page (onlinehome.com.np/data-deletion-policy)
+              </Link>
+              . Verified deletion requests are completed within <strong>7 business days</strong>.
+              Our services are intended for adults (18+) and we do not knowingly collect data from
+              children under 13.
+            </p>
+          </article>
+
+          <article className="rounded-2xl border border-blue-100 bg-blue-50/70 p-6 sm:p-8 space-y-3">
+            <h2 className="text-xl font-bold text-blue-950">
+              नेपाली सारांश (Nepali Privacy Summary)
+            </h2>
+            <p className="text-sm sm:text-base text-slate-800 leading-relaxed">
+              <strong>OnlineHome Nepal (onlinehome.com.np)</strong> र{" "}
+              <strong>Mistri Sewa (मिस्त्री सेवा)</strong> ले तपाईंको नाम, इमेल, फोन नम्बर, ऐच्छिक
+              लोकेसन र तपाईंले छान्नुभएको फोटो केवल कोठा/घर खोजी, मिस्त्री बुकिङ र सेवा समन्वयका
+              लागि मात्र प्रयोग गर्छ। हामी तेस्रो पक्षका विज्ञापन देखाउँदैनौं र तपाईंको निजी जानकारी
+              कहिल्यै बिक्री वा अनधिकृत रूपमा साझा गर्दैनौं। तपाईंले जुनसुकै बेला{" "}
+              <Link href="/data-deletion-policy" className="font-bold text-blue-700 underline">
+                खाता र डाटा हटाउने पृष्ठ
+              </Link>{" "}
+              मार्फत आफ्नो खाता स्थायी रूपमा हटाउन सक्नुहुन्छ।
+            </p>
+          </article>
+
+          <article className="rounded-2xl bg-slate-900 p-6 sm:p-8 text-white space-y-4">
+            <h2 className="text-xl font-bold">Contact Us / सम्पर्क जानकारी</h2>
+            <div className="grid gap-3 sm:grid-cols-3 text-sm">
+              <a
+                href="mailto:onlinehomektm@gmail.com"
+                className="flex items-center gap-2.5 rounded-xl bg-white/10 px-4 py-3 hover:bg-white/20 transition-colors"
+              >
+                <EnvelopeIcon className="h-5 w-5 text-teal-300 shrink-0" />
+                <span className="truncate font-semibold">onlinehomektm@gmail.com</span>
+              </a>
+              <a
+                href="tel:+9779851331644"
+                className="flex items-center gap-2.5 rounded-xl bg-white/10 px-4 py-3 hover:bg-white/20 transition-colors"
+              >
+                <PhoneIcon className="h-5 w-5 text-teal-300 shrink-0" />
+                <span className="font-semibold">+977 9851331644</span>
+              </a>
+              <div className="flex items-center gap-2.5 rounded-xl bg-white/10 px-4 py-3">
+                <MapPinIcon className="h-5 w-5 text-teal-300 shrink-0" />
+                <span className="font-semibold">Kalanki, Kathmandu, Nepal</span>
               </div>
             </div>
-          ))}
-        </div>
-
-        {/* Bottom Section */}
-        <div className="mt-16 bg-blue-600 rounded-xl p-8 text-white text-center relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500 rounded-full opacity-30 -mr-32 -mt-32"></div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500 rounded-full opacity-30 -ml-32 -mb-32"></div>
-          
-          <div className="relative z-10">
-            <h3 className="text-2xl font-bold mb-4">हामी तपाईंको गोपनीयताको सम्मान गर्छौं</h3>
-            <p className="max-w-2xl mx-auto mb-6">
-              हामी तपाईंको व्यक्तिगत जानकारीको संरक्षण गर्न प्रतिबद्ध छौं र त्यसलाई सुरक्षित राख्ने उपायहरू अपनाउँछौं। यदि तपाईंको कुनै प्रश्न छ भने, हामीलाई सम्पर्क गर्न नहिचकिचाउनुहोस्।
-            </p>
-            <a 
-              href="tel:+9779851331644"
-              className="inline-flex items-center bg-white text-blue-700 font-medium py-2.5 px-5 rounded-lg hover:bg-blue-50 transition-colors shadow-md"
-            >
-              <PhoneIcon className="w-5 h-5 mr-2" />
-              <span>+977 9851-331644</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Last Updated */}
-        <div className="text-center text-gray-500 mt-8">
-          गोपनीयता नीति अन्तिम अपडेट: {new Date().toLocaleDateString('ne-NP')}
-        </div>
+          </article>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

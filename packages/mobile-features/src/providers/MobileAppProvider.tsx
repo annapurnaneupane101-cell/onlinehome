@@ -7,9 +7,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Linking as RNLinking, Platform, View } from "react-native";
+import { AppState, Linking as RNLinking, Platform, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+import * as Localization from "expo-localization";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiClient, type OnlineHomeApiClient } from "@onlinehome/api-client";
@@ -20,8 +21,23 @@ import {
   type Locale,
 } from "@onlinehome/i18n";
 import { ThemeProvider, type AppTheme, type TextScaleKey } from "@onlinehome/mobile-ui";
-import type { AuthMeDto, Capability } from "@onlinehome/schemas";
+import {
+  calculateDistanceKm,
+  CITY_CHANGE_THRESHOLD_KM,
+  type AuthMeDto,
+  type Capability,
+  type UserLocationSnapshot,
+} from "@onlinehome/schemas";
 import { JustInTimeAuthModal } from "../auth/JustInTimeAuthModal";
+import { MandatoryPhoneModal } from "../auth/MandatoryPhoneModal";
+import { CityChangeModal } from "../location/CityChangeModal";
+import { LocationPromptModal } from "../location/LocationPromptModal";
+import { AppWalkthroughModal } from "../onboarding/AppWalkthroughModal";
+import { HelpFaqModal } from "../onboarding/HelpFaqModal";
+import {
+  openPlayStoreRating,
+  RateAndFeedbackModal,
+} from "../onboarding/RateAndFeedbackModal";
 import { FloatingWhatsAppChat } from "../support/FloatingWhatsAppChat";
 import {
   createMobilePublicDataClient,
@@ -96,7 +112,45 @@ export async function exchangeOAuthCodeOnce(
 
 const LOCALE_STORAGE_KEY = "onlinehome_mobile_locale_v2";
 const MOBILE_DEFAULT_LOCALE: Locale = "en";
+
+function isCoordsInNepal(lat: number, lng: number): boolean {
+  return lat >= 26.34 && lat <= 30.45 && lng >= 80.05 && lng <= 88.21;
+}
+
+function detectDeviceNepalLocale(): Locale {
+  try {
+    const calendars = Localization.getCalendars?.();
+    const tz = (calendars?.[0]?.timeZone || "").toLowerCase();
+    if (tz === "asia/kathmandu" || tz === "asia/katmandu") {
+      return "ne";
+    }
+    const locales = Localization.getLocales?.();
+    const primary = locales?.[0];
+    if (
+      primary?.regionCode?.toUpperCase() === "NP" ||
+      primary?.languageCode?.toLowerCase() === "ne"
+    ) {
+      return "ne";
+    }
+  } catch {
+    // Fall through to Intl check
+  }
+  try {
+    const intlTz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").toLowerCase();
+    if (intlTz === "asia/kathmandu" || intlTz === "asia/katmandu") {
+      return "ne";
+    }
+  } catch {
+    // Ignore Intl errors
+  }
+  return "en";
+}
 const TEXT_SCALE_STORAGE_KEY = "onlinehome_mobile_text_scale_v1";
+const LOCATION_STORAGE_KEY = "onlinehome_mobile_location_v1";
+const LOCATION_PROMPTED_KEY = "onlinehome_mobile_location_prompted_v1";
+const WALKTHROUGH_SEEN_KEY_PREFIX = "onlinehome_mobile_walkthrough_seen_v1_";
+const CONFIRM_EXIT_STORAGE_KEY = "onlinehome_mobile_confirm_exit_v1";
+const LOCATION_STALE_MS = 30 * 60 * 1000;
 
 const SECURE_STORE_MAX_BYTES = 1800;
 
@@ -144,7 +198,7 @@ const secureStoreAdapter = {
 };
 
 export interface MobileAppContextValue {
-  appId: "onlinehome_mobile" | "jobsewa_mobile";
+  appId: "onlinehome_mobile" | "jobsewa_mobile" | "mistrisewa_mobile";
   scheme: string;
   apiBaseUrl: string;
   locale: Locale;
@@ -173,6 +227,23 @@ export interface MobileAppContextValue {
   refreshMe: () => Promise<void>;
   openAuthModal: (onSuccess?: () => void) => void;
   requireAuth: (onSuccess: () => void) => boolean;
+  userLocation: UserLocationSnapshot | null;
+  detectingLocation: boolean;
+  openLocationModal: () => void;
+  requestExactLocation: () => Promise<boolean>;
+  setManualLocation: (loc: {
+    areaName: string;
+    fullAddress: string;
+    city?: string | null;
+    latitude: number;
+    longitude: number;
+  }) => Promise<void>;
+  confirmExitOnBack: boolean;
+  setConfirmExitOnBack: (next: boolean) => Promise<void>;
+  openWalkthrough: () => void;
+  openHelpModal: () => void;
+  openFeedbackModal: () => void;
+  rateApp: () => Promise<void>;
 }
 
 const MobileAppContext = createContext<MobileAppContextValue | null>(null);
@@ -192,16 +263,22 @@ export function MobileAppProvider({
   supabaseUrl,
   supabaseAnonKey,
   apiBaseUrl,
+  defaultLocale = MOBILE_DEFAULT_LOCALE,
+  geoDefaultNepalNepali = false,
+  locationMode = "precise",
   whatsappBottomOffset = 76,
   onNotificationJobTap,
   children,
 }: {
-  appId: "onlinehome_mobile" | "jobsewa_mobile";
+  appId: "onlinehome_mobile" | "jobsewa_mobile" | "mistrisewa_mobile";
   scheme: string;
   theme: AppTheme;
   supabaseUrl: string;
   supabaseAnonKey: string;
   apiBaseUrl: string;
+  defaultLocale?: Locale;
+  geoDefaultNepalNepali?: boolean;
+  locationMode?: "precise" | "coarse";
   whatsappBottomOffset?: number;
   onNotificationJobTap?: (jobId: string | number) => void;
   children: React.ReactNode;
@@ -220,10 +297,14 @@ export function MobileAppProvider({
       }),
   );
 
-  // Mobile apps default to English ('en'); Web defaults to Nepali ('ne')
-  const [locale, setLocaleState] = useState<Locale>(MOBILE_DEFAULT_LOCALE);
+  // When geoDefaultNepalNepali is enabled (Mistri Sewa): Nepali inside Nepal, English abroad.
+  // OnlineHome & JobSewa continue defaulting to English ('en').
+  const [locale, setLocaleState] = useState<Locale>(() =>
+    geoDefaultNepalNepali ? detectDeviceNepalLocale() : defaultLocale,
+  );
   const localeRef = useRef<Locale>(locale);
   localeRef.current = locale;
+  const hasManualLocaleRef = useRef(false);
 
   const [textScale, setTextScaleState] = useState<TextScaleKey>("normal");
   const [webToolReq, setWebToolReq] = useState<SmartWebToolRequest | null>(null);
@@ -237,6 +318,23 @@ export function MobileAppProvider({
 
   const [authMe, setAuthMe] = useState<AuthMeDto | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+
+  const [userLocation, setUserLocation] = useState<UserLocationSnapshot | null>(null);
+  const userLocationRef = useRef<UserLocationSnapshot | null>(null);
+  userLocationRef.current = userLocation;
+  const [detectingLocation, setDetectingLocation] = useState(false);
+  const [walkthroughVisible, setWalkthroughVisible] = useState(false);
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
+  const [feedbackModalVisible, setFeedbackModalVisible] = useState(false);
+  const [confirmExitOnBack, setConfirmExitOnBackState] = useState(true);
+  const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [cityMoveCandidate, setCityMoveCandidate] = useState<{
+    snapshot: UserLocationSnapshot;
+    distanceKm: number;
+  } | null>(null);
+  const lastCityCheckAtRef = useRef<number>(0);
+  const lastSyncedLocKeyRef = useRef<string | null>(null);
 
   const supabase = useMemo(
     () =>
@@ -256,7 +354,12 @@ export function MobileAppProvider({
     [supabaseAnonKey, supabaseUrl],
   );
 
-  const clientApp = appId === "jobsewa_mobile" ? "mobile_jobsewa" : "mobile_onlinehome";
+  const clientApp =
+    appId === "mistrisewa_mobile"
+      ? "mobile_mistrisewa"
+      : appId === "jobsewa_mobile"
+        ? "mobile_jobsewa"
+        : "mobile_onlinehome";
 
   const api = useMemo(
     () =>
@@ -284,17 +387,422 @@ export function MobileAppProvider({
   );
 
   useEffect(() => {
-    void AsyncStorage.getItem(LOCALE_STORAGE_KEY).then((stored) => {
+    let active = true;
+    const localeKey =
+      appId === "mistrisewa_mobile" ? `${LOCALE_STORAGE_KEY}_${appId}` : LOCALE_STORAGE_KEY;
+    void AsyncStorage.getItem(localeKey).then((stored) => {
+      if (!active) return;
       if (stored === "en" || stored === "ne") {
+        hasManualLocaleRef.current = true;
         setLocaleState(stored);
+        localeRef.current = stored;
+        return;
+      }
+      // No manual user toggle yet: verify real country via free Vercel IP header
+      // so users physically in Nepal default to Nepali even on US-English phones,
+      // and users outside Nepal default to English.
+      if (geoDefaultNepalNepali) {
+        void api.geo
+          .country()
+          .then((res) => {
+            if (!active || hasManualLocaleRef.current) return;
+            const rec = res?.data?.recommendedLocale;
+            if ((rec === "ne" || rec === "en") && rec !== localeRef.current) {
+              setLocaleState(rec);
+              localeRef.current = rec;
+              void queryClient.invalidateQueries();
+            }
+          })
+          .catch(() => null);
       }
     });
     void AsyncStorage.getItem(TEXT_SCALE_STORAGE_KEY).then((stored) => {
-      if (stored === "compact" || stored === "normal" || stored === "large") {
+      if (active && (stored === "compact" || stored === "normal" || stored === "large")) {
         setTextScaleState(stored);
       }
     });
+    return () => {
+      active = false;
+    };
+  }, [api, appId, geoDefaultNepalNepali, queryClient]);
+
+  const persistLocation = useCallback(
+    async (snapshot: UserLocationSnapshot) => {
+      setUserLocation(snapshot);
+      userLocationRef.current = snapshot;
+      await AsyncStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(snapshot)).catch(() => null);
+      await AsyncStorage.setItem(LOCATION_PROMPTED_KEY, "1").catch(() => null);
+
+      // If user has not manually switched language yet, refine geo-default using real GPS
+      if (geoDefaultNepalNepali && !hasManualLocaleRef.current && snapshot.source === "gps") {
+        const gpsLocale: Locale = isCoordsInNepal(snapshot.latitude, snapshot.longitude)
+          ? "ne"
+          : "en";
+        if (gpsLocale !== localeRef.current) {
+          setLocaleState(gpsLocale);
+          localeRef.current = gpsLocale;
+          void queryClient.invalidateQueries();
+        }
+      }
+
+      if (sessionRef.current) {
+        const syncKey = `${snapshot.latitude.toFixed(5)},${snapshot.longitude.toFixed(5)},${snapshot.fullAddress}`;
+        if (lastSyncedLocKeyRef.current !== syncKey) {
+          lastSyncedLocKeyRef.current = syncKey;
+          void api.auth
+            .updateProfile({
+              latitude: snapshot.latitude,
+              longitude: snapshot.longitude,
+              address: snapshot.fullAddress,
+              locationPermission: snapshot.source === "gps",
+            })
+            .then((res) => {
+              if (res?.data) setAuthMe(res.data);
+            })
+            .catch(() => {
+              lastSyncedLocKeyRef.current = null;
+            });
+        }
+      }
+    },
+    [api, geoDefaultNepalNepali, queryClient],
+  );
+
+  const resolveCoordsToSnapshot = useCallback(
+    async (latitude: number, longitude: number, source: "gps" | "manual"): Promise<UserLocationSnapshot> => {
+      let areaName = "";
+      let fullAddress = "";
+      let city: string | null = null;
+      let locationId: number | null = null;
+
+      try {
+        const rev = await api.locations.reverse(latitude, longitude);
+        if (rev?.data) {
+          areaName = rev.data.areaName;
+          fullAddress = rev.data.fullAddress;
+          city = rev.data.city;
+          locationId = rev.data.locationId;
+        }
+      } catch {
+        // Fallback to native reverse geocoder below
+      }
+
+      if (!areaName && Platform.OS !== "web") {
+        try {
+          const Location = await import("expo-location");
+          const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+          const p = places[0];
+          if (p) {
+            const localPart = p.district || p.subregion || p.street || p.name || "";
+            const cityPart = p.city || p.region || "";
+            areaName = [localPart, cityPart].filter(Boolean).join(", ");
+            fullAddress = [p.name, p.street, p.district, p.city].filter(Boolean).join(", ");
+            city = cityPart || null;
+          }
+        } catch {
+          // Ignore native geocoder error
+        }
+      }
+
+      const fallbackLabel = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      return {
+        latitude,
+        longitude,
+        areaName: areaName || fallbackLabel,
+        fullAddress: fullAddress || areaName || fallbackLabel,
+        city,
+        locationId,
+        source,
+        updatedAt: new Date().toISOString(),
+      };
+    },
+    [api],
+  );
+
+  const requestExactLocation = useCallback(async (): Promise<boolean> => {
+    setLocationError(null);
+    setDetectingLocation(true);
+    try {
+      if (Platform.OS === "web") {
+        type WebGeoPos = { coords: { latitude: number; longitude: number } };
+        type WebGeoApi = {
+          getCurrentPosition: (
+            success: (pos: WebGeoPos) => void,
+            error: (err: unknown) => void,
+            options?: { enableHighAccuracy?: boolean; timeout?: number },
+          ) => void;
+        };
+        const geo = (globalThis as { navigator?: { geolocation?: WebGeoApi } }).navigator
+          ?.geolocation;
+        if (!geo) {
+          setLocationError(getDictionary(localeRef.current).location.permissionDenied);
+          return false;
+        }
+        const pos = await new Promise<WebGeoPos>((resolve, reject) => {
+          geo.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 12_000,
+          });
+        });
+        const snap = await resolveCoordsToSnapshot(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          "gps",
+        );
+        await persistLocation(snap);
+        return true;
+      }
+
+      const Location = await import("expo-location");
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setLocationError(getDictionary(localeRef.current).location.permissionDenied);
+        return false;
+      }
+
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy:
+          locationMode === "coarse"
+            ? Location.Accuracy.Low
+            : Location.Accuracy.Balanced,
+      });
+      const snap = await resolveCoordsToSnapshot(
+        pos.coords.latitude,
+        pos.coords.longitude,
+        "gps",
+      );
+      await persistLocation(snap);
+      return true;
+    } catch {
+      setLocationError(getDictionary(localeRef.current).location.permissionDenied);
+      return false;
+    } finally {
+      setDetectingLocation(false);
+    }
+  }, [persistLocation, resolveCoordsToSnapshot]);
+
+  const setManualLocation = useCallback(
+    async (loc: {
+      areaName: string;
+      fullAddress: string;
+      city?: string | null;
+      latitude: number;
+      longitude: number;
+    }) => {
+      setLocationError(null);
+      await persistLocation({
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        areaName: loc.areaName,
+        fullAddress: loc.fullAddress,
+        city: loc.city ?? null,
+        source: "manual",
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [persistLocation],
+  );
+
+  const openLocationModal = useCallback(() => {
+    setLocationError(null);
+    setLocationModalVisible(true);
   }, []);
+
+  const setConfirmExitOnBack = useCallback(async (next: boolean) => {
+    setConfirmExitOnBackState(next);
+    await AsyncStorage.setItem(CONFIRM_EXIT_STORAGE_KEY, next ? "1" : "0").catch(() => null);
+  }, []);
+
+  const openWalkthrough = useCallback(() => setWalkthroughVisible(true), []);
+  const openHelpModal = useCallback(() => setHelpModalVisible(true), []);
+  const openFeedbackModal = useCallback(() => setFeedbackModalVisible(true), []);
+  const rateApp = useCallback(async () => {
+    await openPlayStoreRating(appId);
+  }, [appId]);
+
+  // Hydrate first-time walkthrough & back-button exit preference on cold start
+  useEffect(() => {
+    let active = true;
+    const wtKey = `${WALKTHROUGH_SEEN_KEY_PREFIX}${appId}`;
+    void (async () => {
+      try {
+        const [seenWt, savedConfirmExit] = await Promise.all([
+          AsyncStorage.getItem(wtKey),
+          AsyncStorage.getItem(CONFIRM_EXIT_STORAGE_KEY),
+        ]);
+        if (!active) return;
+        if (savedConfirmExit === "0") {
+          setConfirmExitOnBackState(false);
+        } else if (savedConfirmExit === "1") {
+          setConfirmExitOnBackState(true);
+        }
+        if (!seenWt) {
+          setWalkthroughVisible(true);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [appId]);
+
+  const checkForegroundCityChange = useCallback(
+    async (saved: UserLocationSnapshot, allowSilentRefresh: boolean) => {
+      if (Platform.OS === "web") return;
+      const now = Date.now();
+      if (now - lastCityCheckAtRef.current < 60_000) return;
+      lastCityCheckAtRef.current = now;
+
+      try {
+        const Location = await import("expo-location");
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== "granted") return;
+
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy:
+            locationMode === "coarse"
+              ? Location.Accuracy.Low
+              : Location.Accuracy.Balanced,
+        });
+
+        const distKm = calculateDistanceKm(
+          saved.latitude,
+          saved.longitude,
+          pos.coords.latitude,
+          pos.coords.longitude,
+        );
+
+        if (distKm >= 5) {
+          const refreshed = await resolveCoordsToSnapshot(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            "gps",
+          );
+          const prevCity = (saved.city || "").trim().toLowerCase();
+          const nextCity = (refreshed.city || "").trim().toLowerCase();
+          const cityChanged = Boolean(prevCity && nextCity && prevCity !== nextCity);
+
+          if (distKm >= CITY_CHANGE_THRESHOLD_KM || cityChanged) {
+            setCityMoveCandidate({
+              snapshot: refreshed,
+              distanceKm: Math.round(distKm),
+            });
+            return;
+          }
+          if (allowSilentRefresh) {
+            await persistLocation(refreshed);
+          }
+          return;
+        }
+
+        if (allowSilentRefresh) {
+          const refreshed = await resolveCoordsToSnapshot(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            "gps",
+          );
+          await persistLocation(refreshed);
+        }
+      } catch {
+        // Silent foreground check — never nag if GPS unavailable
+      }
+    },
+    [locationMode, persistLocation, resolveCoordsToSnapshot],
+  );
+
+  // Fast-hydrate cached location from AsyncStorage on cold start;
+  // check foreground city movement (>= 15 km or new city) if permission already granted,
+  // or show polite first-open prompt (never repeats intro walkthrough on returning opens).
+  useEffect(() => {
+    let active = true;
+    let promptTimer: ReturnType<typeof setTimeout> | null = null;
+
+    void (async () => {
+      try {
+        const [rawLoc, prompted] = await Promise.all([
+          AsyncStorage.getItem(LOCATION_STORAGE_KEY),
+          AsyncStorage.getItem(LOCATION_PROMPTED_KEY),
+        ]);
+        if (!active) return;
+
+        if (rawLoc) {
+          const parsed = JSON.parse(rawLoc) as UserLocationSnapshot;
+          if (typeof parsed?.latitude === "number" && typeof parsed?.longitude === "number") {
+            setUserLocation(parsed);
+            userLocationRef.current = parsed;
+            const ageMs = Date.now() - new Date(parsed.updatedAt || 0).getTime();
+            const allowSilentRefresh = parsed.source === "gps" && ageMs > LOCATION_STALE_MS;
+            void checkForegroundCityChange(parsed, allowSilentRefresh);
+            return;
+          }
+        }
+
+        if (!prompted) {
+          promptTimer = setTimeout(() => {
+            if (active && !userLocationRef.current) {
+              setLocationModalVisible(true);
+            }
+          }, 800);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (promptTimer) clearTimeout(promptTimer);
+    };
+  }, [checkForegroundCityChange]);
+
+  // Re-check city movement when returning to foreground after >= 30 minutes
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") return;
+      const saved = userLocationRef.current;
+      if (!saved) return;
+      if (Date.now() - lastCityCheckAtRef.current < LOCATION_STALE_MS) return;
+      void checkForegroundCityChange(saved, saved.source === "gps");
+    });
+    return () => sub.remove();
+  }, [checkForegroundCityChange]);
+
+  // Sync location <-> Supabase profile whenever user authenticates
+  useEffect(() => {
+    if (!session || !authMe) return;
+    const localLoc = userLocationRef.current;
+    if (localLoc) {
+      const syncKey = `${localLoc.latitude.toFixed(5)},${localLoc.longitude.toFixed(5)},${localLoc.fullAddress}`;
+      if (lastSyncedLocKeyRef.current !== syncKey) {
+        lastSyncedLocKeyRef.current = syncKey;
+        void api.auth
+          .updateProfile({
+            latitude: localLoc.latitude,
+            longitude: localLoc.longitude,
+            address: localLoc.fullAddress,
+            locationPermission: localLoc.source === "gps",
+          })
+          .catch(() => {
+            lastSyncedLocKeyRef.current = null;
+          });
+      }
+    } else if (typeof authMe.latitude === "number" && typeof authMe.longitude === "number") {
+      const hydrated: UserLocationSnapshot = {
+        latitude: authMe.latitude,
+        longitude: authMe.longitude,
+        areaName: authMe.address || `${authMe.latitude.toFixed(4)}, ${authMe.longitude.toFixed(4)}`,
+        fullAddress: authMe.address || `${authMe.latitude.toFixed(4)}, ${authMe.longitude.toFixed(4)}`,
+        source: "profile",
+        updatedAt: authMe.locationUpdatedAt || new Date().toISOString(),
+      };
+      setUserLocation(hydrated);
+      userLocationRef.current = hydrated;
+      void AsyncStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(hydrated)).catch(() => null);
+    }
+  }, [api, authMe, session]);
 
   const setTextScale = useCallback(async (next: TextScaleKey) => {
     setTextScaleState(next);
@@ -401,15 +909,18 @@ export function MobileAppProvider({
 
   const setLocale = useCallback(
     async (next: Locale) => {
+      hasManualLocaleRef.current = true;
       setLocaleState(next);
       localeRef.current = next;
-      await AsyncStorage.setItem(LOCALE_STORAGE_KEY, next);
+      const localeKey =
+        appId === "mistrisewa_mobile" ? `${LOCALE_STORAGE_KEY}_${appId}` : LOCALE_STORAGE_KEY;
+      await AsyncStorage.setItem(localeKey, next);
       if (sessionRef.current) {
         void api.auth.updateProfile({ preferredLocale: next }).catch(() => null);
       }
       void queryClient.invalidateQueries();
     },
-    [api, queryClient],
+    [api, appId, queryClient],
   );
 
   // Strictly Email/Password + Google OAuth + Facebook OAuth (ZERO phone/SMS auth)
@@ -573,24 +1084,45 @@ export function MobileAppProvider({
       refreshMe,
       openAuthModal,
       requireAuth,
+      userLocation,
+      detectingLocation,
+      openLocationModal,
+      requestExactLocation,
+      setManualLocation,
+      confirmExitOnBack,
+      setConfirmExitOnBack,
+      openWalkthrough,
+      openHelpModal,
+      openFeedbackModal,
+      rateApp,
     }),
     [
       api,
       apiBaseUrl,
       appId,
       authMe,
+      confirmExitOnBack,
+      detectingLocation,
       dict,
       hasCapability,
       loadingAuth,
       locale,
       openAuthModal,
+      openFeedbackModal,
+      openHelpModal,
+      openLocationModal,
+      openWalkthrough,
       openWebTool,
       publicData,
+      rateApp,
       refreshMe,
+      requestExactLocation,
       requireAuth,
       scheme,
       session,
+      setConfirmExitOnBack,
       setLocale,
+      setManualLocation,
       setTextScale,
       signInWithEmail,
       signInWithOAuth,
@@ -599,6 +1131,7 @@ export function MobileAppProvider({
       supabase,
       t,
       textScale,
+      userLocation,
     ],
   );
 
@@ -631,6 +1164,86 @@ export function MobileAppProvider({
               pendingAuthCallbackRef.current = null;
               cb?.();
             }}
+          />
+          <MandatoryPhoneModal
+            visible={!loadingAuth && Boolean(session && authMe && !authMe.phone?.trim())}
+            fullName={authMe?.fullName}
+            email={authMe?.email}
+            dict={dict}
+            onSave={async (phone) => {
+              const res = await api.auth.updateProfile({ phone });
+              setAuthMe(res.data);
+            }}
+            onSignOut={signOut}
+          />
+          <LocationPromptModal
+            visible={
+              locationModalVisible &&
+              !walkthroughVisible &&
+              !authModalVisible &&
+              !(session && authMe && !authMe.phone?.trim())
+            }
+            locale={locale}
+            dict={dict}
+            currentLocation={userLocation}
+            detecting={detectingLocation}
+            errorMsg={locationError}
+            onRequestGps={requestExactLocation}
+            onSelectManual={setManualLocation}
+            onClose={() => {
+              setLocationModalVisible(false);
+              void AsyncStorage.setItem(LOCATION_PROMPTED_KEY, "1").catch(() => null);
+            }}
+          />
+          <CityChangeModal
+            visible={
+              Boolean(cityMoveCandidate) &&
+              !walkthroughVisible &&
+              !locationModalVisible &&
+              !authModalVisible &&
+              !(session && authMe && !authMe.phone?.trim())
+            }
+            dict={dict}
+            candidate={cityMoveCandidate?.snapshot ?? null}
+            distanceKm={cityMoveCandidate?.distanceKm ?? 0}
+            onConfirm={() => {
+              if (cityMoveCandidate) {
+                void persistLocation(cityMoveCandidate.snapshot);
+              }
+              setCityMoveCandidate(null);
+            }}
+            onKeepCurrent={() => setCityMoveCandidate(null)}
+          />
+          <AppWalkthroughModal
+            visible={walkthroughVisible}
+            appId={appId}
+            locale={locale}
+            dict={dict}
+            onClose={() => {
+              setWalkthroughVisible(false);
+              void AsyncStorage.setItem(
+                `${WALKTHROUGH_SEEN_KEY_PREFIX}${appId}`,
+                "1",
+              ).catch(() => null);
+            }}
+          />
+          <HelpFaqModal
+            visible={helpModalVisible}
+            appId={appId}
+            locale={locale}
+            dict={dict}
+            onClose={() => setHelpModalVisible(false)}
+            onReplayWalkthrough={() => setWalkthroughVisible(true)}
+          />
+          <RateAndFeedbackModal
+            visible={feedbackModalVisible}
+            appId={appId}
+            locale={locale}
+            dict={dict}
+            userName={authMe?.fullName}
+            userEmail={authMe?.email}
+            userPhone={authMe?.phone}
+            onClose={() => setFeedbackModalVisible(false)}
           />
         </MobileAppContext.Provider>
       </ThemeProvider>

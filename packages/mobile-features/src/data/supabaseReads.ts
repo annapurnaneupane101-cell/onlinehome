@@ -38,8 +38,18 @@ const SERVICE_CATEGORY_PUBLIC_SELECT =
 type AnyRow = Record<string, unknown>;
 
 function parseCoordinates(raw: unknown): { lat: number; lng: number } | null {
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw as AnyRow;
+  let obj: AnyRow | null = null;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object") obj = parsed as AnyRow;
+    } catch {
+      return null;
+    }
+  } else if (raw && typeof raw === "object") {
+    obj = raw as AnyRow;
+  }
+  if (!obj) return null;
   const lat = Number(obj.lat ?? obj.latitude);
   const lng = Number(obj.lng ?? obj.longitude);
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;

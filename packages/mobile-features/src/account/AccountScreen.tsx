@@ -1,18 +1,26 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation } from "@tanstack/react-query";
 import {
   Badge,
   Button,
   Card,
+  Field,
   LocaleToggle,
   SectionHeader,
   useTheme,
   type TextScaleKey,
 } from "@onlinehome/mobile-ui";
+import {
+  buildPlatformWhatsAppUrl,
+  isValidContactPhone,
+  normalizeContactPhone,
+  PLATFORM_SUPPORT_CONFIG,
+} from "@onlinehome/schemas";
 import { useMobileApp } from "../providers/MobileAppProvider";
-import { AppSupportFooter } from "../support/AppSupportFooter";
+import { LocationBar } from "../location/LocationBar";
 import { resolveUserAvatarAndInitials } from "./AccountTabIcon";
 
 export function AccountScreen({
@@ -37,15 +45,44 @@ export function AccountScreen({
     session,
     signOut,
     refreshMe,
+    confirmExitOnBack,
+    setConfirmExitOnBack,
+    openWalkthrough,
+    openHelpModal,
+    openFeedbackModal,
+    rateApp,
   } = useMobileApp();
   const isJobSewa = appId === "jobsewa_mobile";
+  const isMistriSewa = appId === "mistrisewa_mobile";
 
   const { avatarUrl, initials } = resolveUserAvatarAndInitials(session, authMe);
   const [avatarImgError, setAvatarImgError] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState("");
 
   useEffect(() => {
     setAvatarImgError(false);
   }, [avatarUrl]);
+
+  const updatePhoneMutation = useMutation({
+    mutationFn: (phone: string) => api.auth.updateProfile({ phone }),
+    onSuccess: async () => {
+      await refreshMe();
+      setEditingPhone(false);
+      Alert.alert("Saved", dict.auth.phoneUpdated);
+    },
+    onError: (err) => {
+      Alert.alert("Error", err instanceof Error ? err.message : "Could not update phone number.");
+    },
+  });
+
+  const handleSavePhone = () => {
+    if (!isValidContactPhone(phoneDraft)) {
+      Alert.alert("Validation", dict.auth.phoneInvalid);
+      return;
+    }
+    updatePhoneMutation.mutate(normalizeContactPhone(phoneDraft));
+  };
 
   const enableCapMutation = useMutation({
     mutationFn: (cap: "employer" | "gharbeti") => api.auth.enableCapability(cap),
@@ -62,6 +99,30 @@ export function AccountScreen({
   ];
 
   const isStaff = hasCapability("admin", "field_agent");
+  const appVersion = Constants.expoConfig?.version ?? "";
+  const supportEmail = isJobSewa
+    ? PLATFORM_SUPPORT_CONFIG.jobsewaEmail
+    : PLATFORM_SUPPORT_CONFIG.email;
+  const whatsappHref = buildPlatformWhatsAppUrl(
+    isJobSewa
+      ? "Hello Job Sewa, I have a query"
+      : isMistriSewa
+        ? "Namaste Mistri Sewa, I need help"
+        : "Hello OnlineHome, I have a query",
+  );
+  const openExternalUrl = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert("Unable to open link", url);
+    }
+  };
+  const currentYear = new Date().getFullYear();
+  const brandCopyright = isJobSewa
+    ? "Job Sewa"
+    : isMistriSewa
+      ? "Mistri Sewa · onlinehome.com.np"
+      : "onlinehome.com.np";
 
   return (
     <ScrollView
@@ -74,6 +135,8 @@ export function AccountScreen({
         icon="person-circle-outline"
         right={<LocaleToggle locale={locale} onChange={(l) => void setLocale(l)} />}
       />
+
+      <LocationBar />
 
       {!session || !authMe ? (
         <Card style={{ gap: 14, marginBottom: 14 }}>
@@ -145,6 +208,49 @@ export function AccountScreen({
               </View>
             </View>
 
+            <View style={{ marginTop: 12 }}>
+              {editingPhone ? (
+                <View style={{ gap: 8 }}>
+                  <Field
+                    label={dict.auth.contactPhoneRequired}
+                    icon="call-outline"
+                    value={phoneDraft}
+                    onChangeText={setPhoneDraft}
+                    keyboardType="phone-pad"
+                    placeholder={dict.auth.phonePlaceholder}
+                  />
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <Button
+                      title={dict.auth.phoneSave}
+                      icon="checkmark-outline"
+                      size="sm"
+                      loading={updatePhoneMutation.isPending}
+                      onPress={handleSavePhone}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      title={locale === "ne" ? "रद्द" : "Cancel"}
+                      variant="outline"
+                      size="sm"
+                      disabled={updatePhoneMutation.isPending}
+                      onPress={() => setEditingPhone(false)}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Button
+                  title={authMe.phone ? dict.auth.editPhone : dict.auth.addPhone}
+                  icon="call-outline"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => {
+                    setPhoneDraft(authMe.phone || "");
+                    setEditingPhone(true);
+                  }}
+                />
+              )}
+            </View>
+
             <View style={styles.capsRow}>
               {authMe.capabilities.map((cap) => (
                 <Badge key={cap} label={cap} tone="primary" icon="checkmark-circle" />
@@ -152,6 +258,7 @@ export function AccountScreen({
             </View>
           </Card>
 
+          {!isMistriSewa ? (
           <Card style={{ gap: 10 }}>
             <View style={styles.cardHeadingRow}>
               <Ionicons name="layers-outline" size={ico(20)} color={colors.primary} />
@@ -185,6 +292,7 @@ export function AccountScreen({
               </Text>
             ) : null}
           </Card>
+          ) : null}
 
           {/* Role-Gated Admin & Field Agent Operations (Smart Hybrid WebView) */}
           {isStaff ? (
@@ -280,89 +388,314 @@ export function AccountScreen({
             );
           })}
         </View>
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            borderTopWidth: 1,
+            borderTopColor: colors.borderSubtle,
+            paddingTop: 12,
+            marginTop: 2,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontSize: fs(14.5), fontWeight: "800" }}>
+              {dict.exitConfirm.settingLabel}
+            </Text>
+            <Text style={{ color: colors.textMuted, fontSize: fs(12.5), marginTop: 2 }}>
+              {dict.exitConfirm.settingDesc}
+            </Text>
+          </View>
+          <Switch
+            value={confirmExitOnBack}
+            onValueChange={(next) => void setConfirmExitOnBack(next)}
+            trackColor={{ false: colors.border, true: colors.primarySoft }}
+            thumbColor={confirmExitOnBack ? colors.primary : "#cbd5e1"}
+          />
+        </View>
       </Card>
 
-      {/* Smart Hybrid Tools & Help Shortcuts */}
-      <Card style={{ gap: 8 }}>
+      {/* Help, Interactive Walkthrough, Rating & Feedback Card */}
+      <Card style={{ marginBottom: 14, gap: 8 }}>
         <View style={[styles.cardHeadingRow, { marginBottom: 4 }]}>
-          <Ionicons name="apps-outline" size={ico(20)} color={colors.primary} />
+          <Ionicons name="sparkles-outline" size={ico(20)} color={colors.primary} />
           <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
-            {locale === "ne" ? "उपयोगी उपकरण र जानकारी" : "Tools & Information"}
+            {dict.feedback.sectionTitle}
           </Text>
         </View>
 
-        {(isJobSewa
-          ? [
+        {[
+          {
+            icon: "play-circle-outline" as const,
+            title: dict.onboarding.replayWalkthrough,
+            subtitle: dict.onboarding.replaySubtitle,
+            onPress: openWalkthrough,
+          },
+          {
+            icon: "help-buoy-outline" as const,
+            title: dict.onboarding.helpFaqTitle,
+            subtitle: dict.onboarding.helpFaqSubtitle,
+            onPress: openHelpModal,
+          },
+          {
+            icon: "star-outline" as const,
+            title: dict.feedback.rateTitle,
+            subtitle: dict.feedback.rateSubtitle,
+            onPress: () => void rateApp(),
+          },
+          {
+            icon: "chatbox-ellipses-outline" as const,
+            title: dict.feedback.feedbackTitle,
+            subtitle: dict.feedback.feedbackSubtitle,
+            onPress: openFeedbackModal,
+          },
+        ].map((item) => (
+          <Pressable
+            key={item.title}
+            onPress={item.onPress}
+            style={({ pressed }) => [
+              styles.toolRow,
               {
-                icon: "help-circle-outline" as const,
-                label: dict.footer.faq,
-                path: "/faq",
-                title: dict.footer.faq,
+                borderColor: colors.borderSubtle,
+                backgroundColor: pressed ? colors.primarySoft : colors.background,
+              },
+            ]}
+          >
+            <View style={[styles.toolIconCircle, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name={item.icon} size={ico(18)} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: fs(14.5), fontWeight: "800" }}>
+                {item.title}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: fs(12), marginTop: 1 }}>
+                {item.subtitle}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={ico(18)} color={colors.textMuted} />
+          </Pressable>
+        ))}
+      </Card>
+
+      {/* OnlineHome-Only Quick Tools Card */}
+      {!isJobSewa && !isMistriSewa ? (
+        <Card style={{ marginBottom: 14, gap: 8 }}>
+          <View style={[styles.cardHeadingRow, { marginBottom: 4 }]}>
+            <Ionicons name="apps-outline" size={ico(20)} color={colors.primary} />
+            <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+              {locale === "ne" ? "उपयोगी उपकरणहरू" : "Tools & Features"}
+            </Text>
+          </View>
+          {[
+            {
+              icon: "map-outline" as const,
+              label: locale === "ne" ? "काठमाडौं नक्सा दृश्य (Map View)" : "Interactive Map View",
+              path: "/all-properties",
+              title: locale === "ne" ? "नक्सा दृश्य" : "Interactive Map View",
+            },
+            {
+              icon: "calculator-outline" as const,
+              label: locale === "ne" ? "किस्ता / EMI क्याल्कुलेटर" : "Kista / EMI Loan Calculator",
+              path: "/kistacalculator",
+              title: locale === "ne" ? "किस्ता क्याल्कुलेटर" : "Kista Loan Calculator",
+            },
+          ].map((item) => (
+            <Pressable
+              key={item.path}
+              onPress={() => openWebTool({ path: item.path, title: item.title })}
+              style={({ pressed }) => [
+                styles.toolRow,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.borderSubtle,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <View style={[styles.toolIconCircle, { backgroundColor: colors.primarySoft }]}>
+                <Ionicons name={item.icon} size={ico(19)} color={colors.primary} />
+              </View>
+              <Text style={{ flex: 1, color: colors.text, fontSize: fs(14.5), fontWeight: "700" }}>
+                {item.label}
+              </Text>
+              <Ionicons name="chevron-forward" size={ico(18)} color={colors.textMuted} />
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+
+      {/* Support & Community Card (Facebook / X Style Native Menu) */}
+      <Card style={{ marginBottom: 14, gap: 8 }}>
+        <View style={[styles.cardHeadingRow, { marginBottom: 4 }]}>
+          <Ionicons name="headset-outline" size={ico(20)} color={colors.primary} />
+          <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+            {locale === "ne" ? "सम्पर्क र सहयोग" : "Support & Community"}
+          </Text>
+        </View>
+
+        {[
+          {
+            icon: "logo-whatsapp" as const,
+            iconBg: "#dcfce7",
+            iconColor: "#15803d",
+            title: dict.footer.instantSupportCta,
+            subtitle: PLATFORM_SUPPORT_CONFIG.primaryPhoneDisplay,
+            onPress: () => void openExternalUrl(whatsappHref),
+          },
+          {
+            icon: "call-outline" as const,
+            iconBg: colors.primarySoft,
+            iconColor: colors.primary,
+            title: locale === "ne" ? "कलंकी अफिसमा फोन गर्नुहोस्" : "Call Kalanki Support Desk",
+            subtitle: PLATFORM_SUPPORT_CONFIG.primaryPhoneDisplay,
+            onPress: () => void openExternalUrl(`tel:${PLATFORM_SUPPORT_CONFIG.primaryPhone}`),
+          },
+          {
+            icon: "location-outline" as const,
+            iconBg: "#fef3c7",
+            iconColor: "#b45309",
+            title: locale === "ne" ? "कलंकी अफिस नक्सा" : "Find Us — Kalanki Office",
+            subtitle: dict.footer.officeAddress,
+            onPress: () => void openExternalUrl(PLATFORM_SUPPORT_CONFIG.mapNavigateUrl),
+          },
+          {
+            icon: "mail-outline" as const,
+            iconBg: colors.primarySoft,
+            iconColor: colors.primary,
+            title: locale === "ne" ? "इमेल सहयोग" : "Email Support",
+            subtitle: supportEmail,
+            onPress: () => void openExternalUrl(`mailto:${supportEmail}`),
+          },
+        ].map((item) => (
+          <Pressable
+            key={item.title}
+            onPress={item.onPress}
+            style={({ pressed }) => [
+              styles.toolRow,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.borderSubtle,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <View style={[styles.toolIconCircle, { backgroundColor: item.iconBg }]}>
+              <Ionicons name={item.icon} size={ico(19)} color={item.iconColor} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: fs(14.5), fontWeight: "700" }}>
+                {item.title}
+              </Text>
+              <Text
+                style={{ color: colors.textMuted, fontSize: fs(12), marginTop: 1 }}
+                numberOfLines={1}
+              >
+                {item.subtitle}
+              </Text>
+            </View>
+            <Ionicons name="open-outline" size={ico(17)} color={colors.textMuted} />
+          </Pressable>
+        ))}
+
+        {/* Compact Social Row */}
+        <View style={[styles.socialStrip, { borderTopColor: colors.borderSubtle }]}>
+          <Text style={{ color: colors.textMuted, fontSize: fs(12), fontWeight: "700" }}>
+            {dict.footer.followUs}
+          </Text>
+          <View style={styles.socialIconsRow}>
+            {[
+              {
+                label: "WhatsApp",
+                icon: "logo-whatsapp" as const,
+                bg: "#25D366",
+                url: whatsappHref,
               },
               {
-                icon: "information-circle-outline" as const,
-                label: dict.footer.aboutUs,
-                path: "/about",
-                title: dict.footer.aboutUs,
+                label: "Facebook",
+                icon: "logo-facebook" as const,
+                bg: "#1877F2",
+                url: PLATFORM_SUPPORT_CONFIG.facebookUrl,
               },
               {
-                icon: "shield-checkmark-outline" as const,
-                label: dict.footer.privacyPolicy,
-                path: "/privacy-policy",
-                title: dict.footer.privacyPolicy,
+                label: "Instagram",
+                icon: "logo-instagram" as const,
+                bg: "#E1306C",
+                url: PLATFORM_SUPPORT_CONFIG.instagramUrl,
               },
               {
-                icon: "trash-outline" as const,
-                label:
-                  locale === "ne"
-                    ? "खाता र डाटा हटाउने अनुरोध (Account Deletion)"
-                    : "Request Account & Data Deletion",
-                path: "/data-deletion-policy",
-                title: dict.footer.dataDeletion,
+                label: "YouTube",
+                icon: "logo-youtube" as const,
+                bg: "#FF0000",
+                url: PLATFORM_SUPPORT_CONFIG.youtubeCourseUrl,
               },
-            ]
-          : [
-              {
-                icon: "map-outline" as const,
-                label: locale === "ne" ? "काठमाडौं नक्सा दृश्य (Map View)" : "Interactive Map View",
-                path: "/all-properties",
-                title: locale === "ne" ? "नक्सा दृश्य" : "Interactive Map View",
-              },
-              {
-                icon: "calculator-outline" as const,
-                label: locale === "ne" ? "किस्ता / EMI क्याल्कुलेटर" : "Kista / EMI Loan Calculator",
-                path: "/kistacalculator",
-                title: locale === "ne" ? "किस्ता क्याल्कुलेटर" : "Kista Loan Calculator",
-              },
-              {
-                icon: "help-circle-outline" as const,
-                label: dict.footer.faq,
-                path: "/faq",
-                title: dict.footer.faq,
-              },
-              {
-                icon: "information-circle-outline" as const,
-                label: dict.footer.aboutUs,
-                path: "/about",
-                title: dict.footer.aboutUs,
-              },
-              {
-                icon: "shield-checkmark-outline" as const,
-                label: dict.footer.privacyPolicy,
-                path: "/privacy-policy",
-                title: dict.footer.privacyPolicy,
-              },
-              {
-                icon: "trash-outline" as const,
-                label:
-                  locale === "ne"
-                    ? "खाता र डाटा हटाउने अनुरोध"
-                    : "Request Account & Data Deletion",
-                path: "/data-deletion-policy",
-                title: dict.footer.dataDeletion,
-              },
-            ]
-        ).map((item) => (
+            ].map((social) => (
+              <Pressable
+                key={social.label}
+                accessibilityLabel={social.label}
+                onPress={() => void openExternalUrl(social.url)}
+                style={({ pressed }) => [
+                  styles.socialCircle,
+                  { backgroundColor: social.bg, opacity: pressed ? 0.82 : 1 },
+                ]}
+              >
+                <Ionicons name={social.icon} size={18} color="#ffffff" />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Card>
+
+      {/* Privacy & Legal Card (Profile-Only, Zero Duplication) */}
+      <Card style={{ gap: 8 }}>
+        <View style={[styles.cardHeadingRow, { marginBottom: 4 }]}>
+          <Ionicons name="shield-checkmark-outline" size={ico(20)} color={colors.primary} />
+          <Text style={[styles.subhead, { color: colors.text, fontSize: fs(16.5) }]}>
+            {locale === "ne" ? "गोपनीयता र कानुनी जानकारी" : "Privacy & Legal"}
+          </Text>
+        </View>
+
+        {[
+          {
+            icon: "shield-checkmark-outline" as const,
+            label: dict.footer.privacyPolicy,
+            path: "/privacy-policy",
+            title: dict.footer.privacyPolicy,
+          },
+          {
+            icon: "trash-outline" as const,
+            label:
+              locale === "ne"
+                ? "खाता र डाटा हटाउने अनुरोध (Account Deletion)"
+                : "Request Account & Data Deletion",
+            path: "/data-deletion-policy",
+            title: dict.footer.dataDeletion,
+          },
+          {
+            icon: "information-circle-outline" as const,
+            label: dict.footer.aboutUs,
+            path: "/about",
+            title: dict.footer.aboutUs,
+          },
+          {
+            icon: "help-circle-outline" as const,
+            label: dict.footer.faq,
+            path: "/faq",
+            title: dict.footer.faq,
+          },
+          ...(!isJobSewa && !isMistriSewa
+            ? [
+                {
+                  icon: "construct-outline" as const,
+                  label: dict.footer.ourServices,
+                  path: "/our-services",
+                  title: dict.footer.ourServices,
+                },
+              ]
+            : []),
+        ].map((item) => (
           <Pressable
             key={item.path}
             onPress={() => openWebTool({ path: item.path, title: item.title })}
@@ -376,9 +709,9 @@ export function AccountScreen({
             ]}
           >
             <View style={[styles.toolIconCircle, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name={item.icon} size={ico(20)} color={colors.primary} />
+              <Ionicons name={item.icon} size={ico(19)} color={colors.primary} />
             </View>
-            <Text style={{ flex: 1, color: colors.text, fontSize: fs(15), fontWeight: "700" }}>
+            <Text style={{ flex: 1, color: colors.text, fontSize: fs(14.5), fontWeight: "700" }}>
               {item.label}
             </Text>
             <Ionicons name="chevron-forward" size={ico(18)} color={colors.textMuted} />
@@ -386,7 +719,22 @@ export function AccountScreen({
         ))}
       </Card>
 
-      <AppSupportFooter />
+      {/* Minimal Facebook / X Style Profile Footer */}
+      <View style={styles.minimalFooter}>
+        <Text style={[styles.minimalFooterText, { color: colors.textMuted }]}>
+          © {currentYear} {brandCopyright}
+          {appVersion ? ` · v${appVersion}` : ""} · All rights reserved.
+        </Text>
+        <Pressable
+          onPress={() => void openExternalUrl(PLATFORM_SUPPORT_CONFIG.developerGithubUrl)}
+          hitSlop={6}
+        >
+          <Text style={[styles.minimalFooterSub, { color: colors.textMuted }]}>
+            Created with ❤️ by{" "}
+            <Text style={{ color: colors.primary, fontWeight: "800" }}>Ashok Neupane</Text>
+          </Text>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
@@ -454,5 +802,41 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+  },
+  socialStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderTopWidth: 1,
+    paddingTop: 12,
+    marginTop: 4,
+  },
+  socialIconsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  socialCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  minimalFooter: {
+    marginTop: 20,
+    paddingVertical: 10,
+    alignItems: "center",
+    gap: 4,
+  },
+  minimalFooterText: {
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  minimalFooterSub: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    textAlign: "center",
   },
 });

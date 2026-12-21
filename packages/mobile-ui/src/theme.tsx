@@ -16,7 +16,7 @@ export const ICON_SCALE_MULTIPLIERS: Record<TextScaleKey, number> = {
 };
 
 export interface AppTheme {
-  name: "onlinehome" | "jobsewa";
+  name: "onlinehome" | "jobsewa" | "mistrisewa";
   brandTitle: string;
   colors: {
     primary: string;
@@ -95,6 +95,30 @@ export const jobsewaTheme: AppTheme = {
     success: "#059669",
     warning: "#d97706",
     gold: "#fbbf24",
+    white: "#ffffff",
+  },
+};
+
+export const mistrisewaTheme: AppTheme = {
+  name: "mistrisewa",
+  brandTitle: "Mistri Sewa",
+  colors: {
+    primary: "#c2410c",
+    primaryDark: "#7c2d12",
+    primarySoft: "#fff7ed",
+    accent: "#0f2744",
+    accentSoft: "#eff6ff",
+    background: "#faf7f5",
+    surface: "#ffffff",
+    surfaceMuted: "#f3ece7",
+    border: "#e5d9d0",
+    borderSubtle: "#efe7e1",
+    text: "#0f172a",
+    textMuted: "#57534e",
+    danger: "#dc2626",
+    success: "#059669",
+    warning: "#d97706",
+    gold: "#f59e0b",
     white: "#ffffff",
   },
 };

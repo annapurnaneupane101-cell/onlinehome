@@ -494,6 +494,8 @@ export interface PropertyDto {
   unitCount?: number;
   facilities?: string[];
   isApproxLocation?: boolean;
+  /** True only for Admin, Field Agent, Owner, or Admin-approved Kalanki Office viewers */
+  isExactLocationUnlocked?: boolean;
   price: number | null;
   rooms: number | null;
   bathrooms: string | null;

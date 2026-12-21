@@ -15,6 +15,12 @@ import type {
 } from "@onlinehome/schemas";
 import { AppError } from "../errors";
 import { assertCapability, enableSelfServiceCapability, type AuthContext } from "../auth/identity";
+import {
+  canViewExactLocation,
+  getPrivateExactLocationMap,
+  upsertPrivateExactLocation,
+  type ExactLocationRecord,
+} from "../locations/privacy";
 import { autoTranslateJobToNepali } from "./translate-ne";
 
 function serializeJob(
@@ -34,6 +40,8 @@ function serializeJob(
     salaryPeriod: string;
     location: string;
     locationNe: string | null;
+    publicLatitude?: number | null;
+    publicLongitude?: number | null;
     jobType: string;
     workType: string;
     jobLevel: string;
@@ -47,8 +55,25 @@ function serializeJob(
     _count?: { applications: number };
   },
   locale: Locale,
-  extras?: { isSaved?: boolean; hasApplied?: boolean },
+  extras?: {
+    isSaved?: boolean;
+    hasApplied?: boolean;
+    viewer?: AuthContext | null;
+    exactRecord?: ExactLocationRecord | null;
+  },
 ): JobDto {
+  const showExact = canViewExactLocation(extras?.viewer ?? null, {
+    employerId: row.employerId,
+  });
+  const publicCoords =
+    typeof row.publicLatitude === "number" && typeof row.publicLongitude === "number"
+      ? { lat: row.publicLatitude, lng: row.publicLongitude }
+      : null;
+  const effectiveCoords =
+    showExact && extras?.exactRecord
+      ? { lat: extras.exactRecord.lat, lng: extras.exactRecord.lng }
+      : publicCoords;
+
   return {
     id: row.id,
     source: row.source,
@@ -68,6 +93,10 @@ function serializeJob(
     location: pickLocalized(row.location, row.locationNe, locale),
     locationEn: row.location,
     locationNe: row.locationNe,
+    coordinates: effectiveCoords,
+    exactAddress: showExact ? extras?.exactRecord?.exactAddress ?? null : null,
+    isApproxLocation: showExact && Boolean(extras?.exactRecord) ? false : Boolean(effectiveCoords),
+    isExactLocationUnlocked: showExact && Boolean(extras?.exactRecord),
     jobType: row.jobType,
     workType: row.workType,
     jobLevel: row.jobLevel,
@@ -214,11 +243,20 @@ export async function listJobs(
     appliedIds = new Set(applied.map((a) => a.jobId));
   }
 
+  const exactJobMap = viewer
+    ? await getPrivateExactLocationMap(
+        "job",
+        rows.map((r) => String(r.id)),
+      )
+    : new Map<string, ExactLocationRecord>();
+
   return {
     items: rows.map((row) =>
       serializeJob(row, locale, {
         isSaved: savedIds.has(row.id),
         hasApplied: appliedIds.has(row.id),
+        viewer,
+        exactRecord: exactJobMap.get(String(row.id)) ?? null,
       }),
     ),
     total,
@@ -257,7 +295,17 @@ export async function getJobById(
     hasApplied = Boolean(applied);
   }
 
-  return serializeJob(row, locale, { isSaved, hasApplied });
+  let exactRecord: ExactLocationRecord | null = null;
+  if (viewer) {
+    const exactMap = await getPrivateExactLocationMap("job", [String(row.id)]);
+    exactRecord = exactMap.get(String(row.id)) ?? null;
+    if (!exactRecord && row.employerId) {
+      const empMap = await getPrivateExactLocationMap("employer", [String(row.employerId)]);
+      exactRecord = empMap.get(String(row.employerId)) ?? null;
+    }
+  }
+
+  return serializeJob(row, locale, { isSaved, hasApplied, viewer, exactRecord });
 }
 
 export async function createJob(
@@ -331,7 +379,59 @@ export async function createJob(
     },
   });
 
-  return serializeJob(created, locale);
+  let savedExact: ExactLocationRecord | null = null;
+  let updatedRow = created;
+  if (input.coordinates) {
+    const exactAddr = input.exactAddress?.trim() || input.location;
+    const { publicCoords } = await upsertPrivateExactLocation(
+      "job",
+      String(created.id),
+      input.coordinates.lat,
+      input.coordinates.lng,
+      exactAddr,
+    );
+    savedExact = {
+      lat: input.coordinates.lat,
+      lng: input.coordinates.lng,
+      exactAddress: exactAddr,
+    };
+    updatedRow = await prisma.job.update({
+      where: { id: created.id },
+      data: {
+        publicLatitude: publicCoords.lat,
+        publicLongitude: publicCoords.lng,
+      },
+      include: { _count: { select: { applications: true } } },
+    });
+
+    // Also persist exact business coordinates on the employer profile
+    const { publicCoords: empPublic } = await upsertPrivateExactLocation(
+      "employer",
+      String(auth.jobUserId),
+      input.coordinates.lat,
+      input.coordinates.lng,
+      exactAddr,
+    );
+    await prisma.employer
+      .upsert({
+        where: { id: auth.jobUserId },
+        update: {
+          location: input.location,
+          publicLatitude: empPublic.lat,
+          publicLongitude: empPublic.lng,
+        },
+        create: {
+          id: auth.jobUserId,
+          name: created.companyName,
+          location: input.location,
+          publicLatitude: empPublic.lat,
+          publicLongitude: empPublic.lng,
+        },
+      })
+      .catch(() => null);
+  }
+
+  return serializeJob(updatedRow, locale, { viewer: auth, exactRecord: savedExact });
 }
 
 export async function applyToJob(

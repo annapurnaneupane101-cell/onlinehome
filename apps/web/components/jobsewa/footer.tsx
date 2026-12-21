@@ -171,12 +171,12 @@ export default function Footer() {
     { label: "Sign In", href: "/jobs/login" },
   ];
 
-  const legalLinks = [
-    { label: dict.footer.aboutUs, href: `${mainSitePrefix}/about` },
-    { label: dict.footer.ourServices, href: `${mainSitePrefix}/our-services` },
-    { label: dict.footer.faq, href: `${mainSitePrefix}/faq` },
-    { label: dict.footer.privacyPolicy, href: `${mainSitePrefix}/privacy-policy` },
-    { label: dict.footer.dataDeletion, href: `${mainSitePrefix}/data-deletion-policy` },
+  const legalLinks: Array<{ label: string; href: string; external?: boolean }> = [
+    { label: dict.footer.aboutUs, href: "/jobs/about" },
+    { label: dict.footer.ourServices, href: `${mainSitePrefix}/our-services`, external: isStandaloneDomain },
+    { label: dict.footer.faq, href: "/jobs/faq" },
+    { label: dict.footer.privacyPolicy, href: "/jobs/privacy-policy" },
+    { label: dict.footer.dataDeletion, href: "/jobs/data-deletion-policy" },
   ];
 
   return (
@@ -351,7 +351,7 @@ export default function Footer() {
                 <ul className="mt-3 space-y-2.5">
                   {legalLinks.map((link) => (
                     <li key={link.href}>
-                      {isStandaloneDomain ? (
+                      {link.external ? (
                         <a
                           href={link.href}
                           target="_blank"
@@ -361,6 +361,14 @@ export default function Footer() {
                           <span className="h-px w-0 bg-teal-400 transition-all duration-200 group-hover:w-3" />
                           {link.label}
                         </a>
+                      ) : link.href.startsWith("/jobs/") ? (
+                        <Link
+                          href={link.href}
+                          className="pointer-events-auto group inline-flex items-center gap-1.5 text-sm text-slate-300 transition-colors duration-200 hover:text-white"
+                        >
+                          <span className="h-px w-0 bg-teal-400 transition-all duration-200 group-hover:w-3" />
+                          {link.label}
+                        </Link>
                       ) : (
                         <NextLink
                           href={link.href}

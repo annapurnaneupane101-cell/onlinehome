@@ -4,13 +4,21 @@ import { Tabs, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@onlinehome/mobile-ui";
-import { AccountTabIcon, JobSewaTopHeader, useMobileApp } from "@onlinehome/mobile-features";
+import {
+  AccountTabIcon,
+  JobSewaTopHeader,
+  useAndroidBackExitGuard,
+  useMobileApp,
+} from "@onlinehome/mobile-features";
+
+const JOBSEWA_SECONDARY_TABS = ["/activity", "/hire", "/account"] as const;
 
 export default function JobSewaTabsLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { dict, locale, setLocale, textScale, setTextScale } = useMobileApp();
+  useAndroidBackExitGuard(JOBSEWA_SECONDARY_TABS);
   const iconColor = (c: unknown) => (typeof c === "string" ? c : colors.textMuted);
 
   return (

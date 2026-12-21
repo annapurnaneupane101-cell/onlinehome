@@ -46,7 +46,7 @@ export async function sendExpoPushToUsers(
     titleNe: string;
     bodyEn: string;
     bodyNe: string;
-    appId?: "onlinehome_mobile" | "jobsewa_mobile";
+    appId?: "onlinehome_mobile" | "jobsewa_mobile" | "mistrisewa_mobile";
     data?: Record<string, unknown>;
   },
 ): Promise<void> {

@@ -1,12 +1,17 @@
 {
   "cli": {
-    "version": ">= 14.0.0",
+    "version": ">= 15.0.0",
     "appVersionSource": "local"
   },
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_ONLINEHOME_API_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_API_BASE_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -14,7 +19,9 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_ONLINEHOME_API_URL": "https://www.onlinehome.com.np"
+        "EXPO_PUBLIC_ONLINEHOME_API_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_API_BASE_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
       }
     },
     "production": {
@@ -22,7 +29,23 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_ONLINEHOME_API_URL": "https://www.onlinehome.com.np"
+        "EXPO_PUBLIC_ONLINEHOME_API_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_API_BASE_URL": "https://onlinehome.com.np",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://edprxvdtxhpeoxztcmon.supabase.co"
+      }
+    }
+  },
+  "submit": {
+    "internal": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
+    "production": {
+      "android": {
+        "track": "production",
+        "releaseStatus": "completed"
       }
     }
   }

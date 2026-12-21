@@ -45,7 +45,7 @@ export const JOBSEWA_TESTER_OPT_IN_URL =
 
 export const JOBSEWA_TESTER_GROUP_URL =
   process.env.NEXT_PUBLIC_JOBSEWA_TESTER_GROUP_URL ||
-  "https://groups.google.com/g/ashokabrother";
+  "https://groups.google.com/g/testers-community";
 
 export const JOBSEWA_OPEN_APP_INTENT_URL = `intent://www.jobsewa.org/jobs#Intent;scheme=https;package=${JOBSEWA_ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(JOBSEWA_PLAY_STORE_URL)};end`;
 
@@ -400,7 +400,7 @@ export function JobSewaFooterAppBanner() {
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {isNe ? "Google र Facebook लगइन" : "Google & Facebook Login"}
+                  {isNe ? "१-ट्याप Google र इमेल लगइन" : "1-Tap Google & Email Login"}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="h-3.5 w-3.5" />

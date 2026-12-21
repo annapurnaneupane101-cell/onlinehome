@@ -458,10 +458,15 @@ model profiles {
   updated_at          DateTime? @default(now()) @db.Timestamptz(6)
   user_role           user_role @default(Buyer)
   auth_provider       String?   @default("email")
-  phone               String?
-  is_number_verified  Boolean?  @default(false)
-  preferred_locale    String    @default("en")
-  user_id             String    @unique @db.Uuid
+  phone                      String?
+  is_number_verified         Boolean?  @default(false)
+  preferred_locale           String    @default("en")
+  exact_location_approved    Boolean   @default(false)
+  exact_location_approved_at DateTime? @db.Timestamptz(6)
+  exact_location_expires_at  DateTime? @db.Timestamptz(6)
+  exact_location_approved_by String?
+  exact_location_note        String?
+  user_id                    String    @unique @db.Uuid
   users               users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([user_id], map: "idx_profiles_user_id")
@@ -618,6 +623,8 @@ model Employer {
   yearOfEstablishment Int?     @map("year_of_establishment")
   websiteUrl          String?  @map("website_url")
   location            String?
+  publicLatitude      Float?   @map("public_latitude")
+  publicLongitude     Float?   @map("public_longitude")
   updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("employers")
@@ -663,6 +670,8 @@ model Job {
   location       String           @default("Kathmandu, Nepal")
   locationNe     String?          @map("location_ne")
   locationId     Int?             @map("location_id")
+  publicLatitude Float?           @map("public_latitude")
+  publicLongitude Float?          @map("public_longitude")
   locationRef    Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
   jobType        String           @default("full-time") @map("job_type")
   workType       String           @default("on-site") @map("work_type")
@@ -1132,6 +1141,14 @@ model ServiceProvider {
   experienceYears    Int                       @default(0) @map("experience_years")
   isVerified         Boolean                   @default(true) @map("is_verified")
   isActive           Boolean                   @default(true) @map("is_active")
+  isOnline           Boolean                   @default(false) @map("is_online")
+  currentLat         Float?                    @map("current_lat")
+  currentLng         Float?                    @map("current_lng")
+  locationUpdatedAt  DateTime?                 @map("location_updated_at") @db.Timestamptz(6)
+  serviceRadiusKm    Int                       @default(15) @map("service_radius_km")
+  city               String?
+  serviceArea        String?                   @map("service_area")
+  approvalStatus     String                    @default("PENDING") @map("approval_status")
   avgRating          Decimal                   @default(0) @map("avg_rating") @db.Decimal(3, 2)
   completedJobsCount Int                       @default(0) @map("completed_jobs_count")
   createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1139,9 +1156,11 @@ model ServiceProvider {
   baseLocation       Location?                 @relation(fields: [baseLocationId], references: [id], onDelete: SetNull)
   categories         ServiceProviderCategory[]
   bookings           ServiceBooking[]
+  offers             ServiceBookingOffer[]
   reviews            ServiceReview[]
 
   @@index([isActive, isVerified], map: "idx_service_providers_active")
+  @@index([approvalStatus, isOnline, isActive], map: "idx_service_providers_online_approved")
   @@map("service_providers")
   @@schema("public")
 }
@@ -1158,48 +1177,86 @@ model ServiceProviderCategory {
 }
 
 model ServiceBooking {
-  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  bookingCode        String           @unique @map("booking_code")
-  customerUserId     String           @map("customer_user_id") @db.Uuid
-  categoryId         Int              @map("category_id")
-  locationId         Int?             @map("location_id")
-  addressEn          String           @map("address_en")
-  addressNe          String?          @map("address_ne")
-  landmark           String?
-  latitude           Float?
-  longitude          Float?
-  contactName        String           @map("contact_name")
-  contactPhone       String           @map("contact_phone")
-  issueTitleEn       String           @map("issue_title_en")
-  issueTitleNe       String?          @map("issue_title_ne")
-  issueDescriptionEn String           @map("issue_description_en")
-  issueDescriptionNe String?          @map("issue_description_ne")
-  issuePhotos        Json             @default("[]") @map("issue_photos")
-  preferredDate      DateTime         @map("preferred_date") @db.Date
-  preferredSlot      String           @map("preferred_slot")
-  status             String           @default("REQUESTED")
-  assignedProviderId String?          @map("assigned_provider_id") @db.Uuid
-  assignedByAdminId  String?          @map("assigned_by_admin_id") @db.Uuid
-  assignedAt         DateTime?        @map("assigned_at") @db.Timestamptz(6)
-  inspectionFeeNpr   Int              @default(500) @map("inspection_fee_npr")
-  paymentPreference  String           @default("PAY_NOW") @map("payment_preference")
-  inspectionFeePaid  Boolean          @default(false) @map("inspection_fee_paid")
-  finalQuoteNpr      Int?             @map("final_quote_npr")
-  finalPaid          Boolean          @default(false) @map("final_paid")
-  adminNotes         String?          @map("admin_notes")
-  cancellationReason String?          @map("cancellation_reason")
-  completedAt        DateTime?        @map("completed_at") @db.Timestamptz(6)
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  category           ServiceCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  location           Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  assignedProvider   ServiceProvider? @relation(fields: [assignedProviderId], references: [id], onDelete: SetNull)
-  review             ServiceReview?
+  id                       String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingCode              String                @unique @map("booking_code")
+  customerUserId           String                @map("customer_user_id") @db.Uuid
+  categoryId               Int                   @map("category_id")
+  locationId               Int?                  @map("location_id")
+  addressEn                String                @map("address_en")
+  addressNe                String?               @map("address_ne")
+  landmark                 String?
+  latitude                 Float?
+  longitude                Float?
+  publicLatitude           Float?                @map("public_latitude")
+  publicLongitude          Float?                @map("public_longitude")
+  urgency                  String                @default("NOW")
+  broadcastRadiusKm        Int                   @default(15) @map("broadcast_radius_km")
+  kalankiFallbackAlertedAt DateTime?             @map("kalanki_fallback_alerted_at") @db.Timestamptz(6)
+  contactName              String                @map("contact_name")
+  contactPhone             String                @map("contact_phone")
+  issueTitleEn             String                @map("issue_title_en")
+  issueTitleNe             String?               @map("issue_title_ne")
+  issueDescriptionEn       String                @map("issue_description_en")
+  issueDescriptionNe       String?               @map("issue_description_ne")
+  issuePhotos              Json                  @default("[]") @map("issue_photos")
+  preferredDate            DateTime              @map("preferred_date") @db.Date
+  preferredSlot            String                @map("preferred_slot")
+  status                   String                @default("REQUESTED")
+  assignedProviderId       String?               @map("assigned_provider_id") @db.Uuid
+  assignedByAdminId        String?               @map("assigned_by_admin_id") @db.Uuid
+  assignedAt               DateTime?             @map("assigned_at") @db.Timestamptz(6)
+  acceptedAt               DateTime?             @map("accepted_at") @db.Timestamptz(6)
+  enRouteAt                DateTime?             @map("en_route_at") @db.Timestamptz(6)
+  arrivedAt                DateTime?             @map("arrived_at") @db.Timestamptz(6)
+  startedAt                DateTime?             @map("started_at") @db.Timestamptz(6)
+  providerLiveLat          Float?                @map("provider_live_lat")
+  providerLiveLng          Float?                @map("provider_live_lng")
+  providerLiveUpdatedAt    DateTime?             @map("provider_live_updated_at") @db.Timestamptz(6)
+  providerEtaMinutes       Int?                  @map("provider_eta_minutes")
+  inspectionFeeNpr         Int                   @default(500) @map("inspection_fee_npr")
+  paymentPreference        String                @default("PAY_NOW") @map("payment_preference")
+  inspectionFeePaid        Boolean               @default(false) @map("inspection_fee_paid")
+  finalQuoteNpr            Int?                  @map("final_quote_npr")
+  finalPaid                Boolean               @default(false) @map("final_paid")
+  adminNotes               String?               @map("admin_notes")
+  cancellationReason       String?               @map("cancellation_reason")
+  completedAt              DateTime?             @map("completed_at") @db.Timestamptz(6)
+  createdAt                DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  category                 ServiceCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  location                 Location?             @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignedProvider         ServiceProvider?      @relation(fields: [assignedProviderId], references: [id], onDelete: SetNull)
+  offers                   ServiceBookingOffer[]
+  review                   ServiceReview?
 
   @@index([customerUserId, createdAt(sort: Desc)], map: "idx_service_bookings_customer")
   @@index([status, preferredDate], map: "idx_service_bookings_status_date")
   @@index([assignedProviderId, status], map: "idx_service_bookings_provider")
+  @@index([status, urgency, createdAt(sort: Desc)], map: "idx_service_bookings_open_dispatch")
   @@map("service_bookings")
+  @@schema("public")
+}
+
+model ServiceBookingOffer {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId         String          @map("booking_id") @db.Uuid
+  providerId        String          @map("provider_id") @db.Uuid
+  estimatedVisitNpr Int?            @map("estimated_visit_npr")
+  estimatedTotalNpr Int?            @map("estimated_total_npr")
+  inspectOnSite     Boolean         @default(true) @map("inspect_on_site")
+  etaMinutes        Int             @default(30) @map("eta_minutes")
+  distanceKm        Float?          @map("distance_km")
+  message           String?
+  status            String          @default("PENDING")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  booking           ServiceBooking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  provider          ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, providerId], map: "uq_service_booking_offers_booking_provider")
+  @@index([bookingId, status, createdAt(sort: Desc)], map: "idx_service_booking_offers_booking")
+  @@index([providerId, status, createdAt(sort: Desc)], map: "idx_service_booking_offers_provider")
+  @@map("service_booking_offers")
   @@schema("public")
 }
 
@@ -1249,5 +1306,21 @@ model PropertyFacilityOption {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("property_facilities")
+  @@schema("public")
+}
+
+model PrivateExactLocation {
+  id           BigInt   @id @default(autoincrement())
+  entityType   String   @map("entity_type") @db.VarChar(32)
+  entityId     String   @map("entity_id") @db.VarChar(64)
+  latitude     Float
+  longitude    Float
+  exactAddress String?  @map("exact_address")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([entityType, entityId], map: "uq_private_exact_locations_entity")
+  @@index([entityType, entityId], map: "idx_private_exact_locations_type_id")
+  @@map("private_exact_locations")
   @@schema("public")
 }

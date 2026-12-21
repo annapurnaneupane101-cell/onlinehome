@@ -1,0 +1,9 @@
+{
+  "extends": "@onlinehome/config-typescript/expo.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["app/**/*.ts", "app/**/*.tsx", "app.config.ts"]
+}

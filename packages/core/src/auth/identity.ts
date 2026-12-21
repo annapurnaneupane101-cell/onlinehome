@@ -204,6 +204,13 @@ export async function resolveUnifiedIdentity(
   const isAdmin = capSet.has("admin");
   const isFieldAgent = isAdmin || capSet.has("field_agent");
   const isSupportAdmin = isAdmin || capSet.has("support_admin");
+  const exactLocationApproved =
+    isAdmin ||
+    isFieldAgent ||
+    isSupportAdmin ||
+    (Boolean(profile.exact_location_approved) &&
+      (!profile.exact_location_expires_at ||
+        profile.exact_location_expires_at.getTime() > Date.now()));
 
   return {
     authUserId: authUser.id,
@@ -214,6 +221,13 @@ export async function resolveUnifiedIdentity(
     userName: jobUser.userName,
     phone: profile.phone || jobUser.phoneNumber || null,
     avatarUrl: profile.avatar_url || jobUser.avatarUrl || fallbackAvatar,
+    address: profile.full_address || profile.address || null,
+    latitude: profile.latitude ?? null,
+    longitude: profile.longitude ?? null,
+    locationPermission: Boolean(profile.location_permission),
+    locationUpdatedAt: profile.location_updated_at
+      ? profile.location_updated_at.toISOString()
+      : null,
     preferredLocale: normalizeLocale(profile.preferred_locale),
     authProvider: profile.auth_provider || provider,
     capabilities,
@@ -223,6 +237,10 @@ export async function resolveUnifiedIdentity(
     isGharbeti: capSet.has("gharbeti"),
     isTechnician: capSet.has("technician"),
     isSupportAdmin,
+    exactLocationApproved,
+    exactLocationExpiresAt: profile.exact_location_expires_at
+      ? profile.exact_location_expires_at.toISOString()
+      : null,
   };
 }
 
@@ -256,6 +274,12 @@ export async function updateUnifiedProfile(
   auth: AuthContext,
   input: UpdateProfileInput,
 ): Promise<AuthContext> {
+  const hasLocationUpdate =
+    input.latitude !== undefined ||
+    input.longitude !== undefined ||
+    input.locationPermission !== undefined;
+  const now = new Date();
+
   await prisma.$transaction(async (tx) => {
     await tx.profiles.update({
       where: { user_id: auth.authUserId },
@@ -264,8 +288,14 @@ export async function updateUnifiedProfile(
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.avatarUrl !== undefined ? { avatar_url: input.avatarUrl } : {}),
         ...(input.address !== undefined ? { address: input.address, full_address: input.address } : {}),
+        ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
+        ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
+        ...(input.locationPermission !== undefined
+          ? { location_permission: input.locationPermission }
+          : {}),
+        ...(hasLocationUpdate ? { location_updated_at: now } : {}),
         ...(input.preferredLocale !== undefined ? { preferred_locale: input.preferredLocale } : {}),
-        updated_at: new Date(),
+        updated_at: now,
       },
     });
 
@@ -284,6 +314,14 @@ export async function updateUnifiedProfile(
     fullName: input.fullName ?? auth.fullName,
     phone: input.phone !== undefined ? input.phone : auth.phone,
     avatarUrl: input.avatarUrl !== undefined ? input.avatarUrl : auth.avatarUrl,
+    address: input.address !== undefined ? input.address : auth.address,
+    latitude: input.latitude !== undefined ? input.latitude : auth.latitude,
+    longitude: input.longitude !== undefined ? input.longitude : auth.longitude,
+    locationPermission:
+      input.locationPermission !== undefined
+        ? input.locationPermission
+        : auth.locationPermission,
+    locationUpdatedAt: hasLocationUpdate ? now.toISOString() : auth.locationUpdatedAt,
     preferredLocale: input.preferredLocale ?? auth.preferredLocale,
   };
 }

@@ -128,7 +128,30 @@ export async function proxy(req: NextRequest) {
     return res;
   }
 
-  const activeLocale = resolveLocaleSafe(req.cookies.get(LOCALE_COOKIE)?.value);
+  const cookieLocale = req.cookies.get(LOCALE_COOKIE)?.value;
+  const isMistriSewaPath =
+    !isJobSewaDomain &&
+    (pathname === "/mistri-sewa" ||
+      pathname.startsWith("/mistri-sewa/") ||
+      pathname === "/services" ||
+      pathname.startsWith("/services/"));
+
+  let activeLocale = resolveLocaleSafe(cookieLocale);
+  if (!cookieLocale && isMistriSewaPath) {
+    const rawCountry =
+      req.headers.get("x-vercel-ip-country") ||
+      req.headers.get("cf-ipcountry") ||
+      req.headers.get("x-country-code") ||
+      "";
+    const country = rawCountry.trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(country) && country !== "XX") {
+      // Mistri Sewa defaults to Nepali inside Nepal (NP) and English outside Nepal
+      activeLocale = country === "NP" ? "ne" : "en";
+    } else {
+      const acceptLang = (req.headers.get("accept-language") || "").toLowerCase();
+      activeLocale = acceptLang.includes("ne") ? "ne" : "en";
+    }
+  }
   requestHeaders.set(LOCALE_HEADER, activeLocale);
 
   // ---------- 2. Standalone Domain Router: jobsewa.org/* <-> /jobs/* ----------
@@ -153,6 +176,17 @@ export async function proxy(req: NextRequest) {
       res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     }
     return res;
+  }
+
+  // ---------- 3a. Canonical Mistri Sewa Route: /services -> /mistri-sewa ----------
+  if (
+    !isJobSewaDomain &&
+    (pathname === "/services" || pathname === "/services/") &&
+    (req.method === "GET" || req.method === "HEAD")
+  ) {
+    const redirectUrl = req.nextUrl.clone();
+    redirectUrl.pathname = "/mistri-sewa";
+    return setCommonHeaders(NextResponse.redirect(redirectUrl, 308));
   }
 
   // ---------- 3. Auto-Cutover: onlinehome.com.np/jobs/* -> https://jobsewa.org/* ----------

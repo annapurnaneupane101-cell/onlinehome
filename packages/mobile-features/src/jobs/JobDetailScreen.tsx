@@ -50,8 +50,17 @@ export function JobDetailScreen({
   const [submittedFree, setSubmittedFree] = useState(false);
 
   const jobQuery = useQuery({
-    queryKey: ["job", jobId, locale],
-    queryFn: () => publicData.getJobById(jobId),
+    queryKey: ["job", jobId, locale, Boolean(session), Boolean(authMe?.exactLocationApproved)],
+    queryFn: async () => {
+      if (session) {
+        try {
+          return await api.jobs.getById(jobId);
+        } catch {
+          // Fallback to public direct read if API is temporarily unreachable
+        }
+      }
+      return publicData.getJobById(jobId);
+    },
   });
 
   const applyMutation = useMutation({
@@ -365,6 +374,115 @@ export function JobDetailScreen({
             </Pressable>
           </View>
         </View>
+      </Card>
+
+      {/* Workplace Location Privacy / Exact Unlock Card */}
+      <Card
+        style={{
+          marginBottom: 14,
+          gap: 10,
+          backgroundColor: job.isExactLocationUnlocked ? "#ecfdf5" : "#fffbeb",
+          borderColor: job.isExactLocationUnlocked ? "#6ee7b7" : "#fde68a",
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
+            <Ionicons
+              name={job.isExactLocationUnlocked ? "shield-checkmark" : "lock-closed"}
+              size={ico(19)}
+              color={job.isExactLocationUnlocked ? "#047857" : "#b45309"}
+            />
+            <Text
+              style={{
+                color: job.isExactLocationUnlocked ? "#064e3b" : "#78350f",
+                fontSize: fs(15),
+                fontWeight: "900",
+                flex: 1,
+              }}
+            >
+              {job.isExactLocationUnlocked
+                ? dict.location.exactUnlockedBadge
+                : dict.location.approxPrivacyBadge}
+            </Text>
+          </View>
+        </View>
+
+        {job.isExactLocationUnlocked ? (
+          <>
+            <Text
+              style={{
+                color: "#065f46",
+                fontSize: fs(14),
+                lineHeight: lh(14, 1.4),
+                fontWeight: "700",
+              }}
+            >
+              {job.exactAddress || job.location}
+            </Text>
+            {job.coordinates ? (
+              <Button
+                title={locale === "ne" ? "Google Maps मा सही लोकेसन खोल्नुहोस्" : "Open Exact Pin in Maps"}
+                icon="navigate-outline"
+                size="sm"
+                onPress={() =>
+                  void Linking.openURL(
+                    `https://www.google.com/maps?q=${encodeURIComponent(
+                      `${job.coordinates!.lat},${job.coordinates!.lng}`,
+                    )}`,
+                  )
+                }
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
+            <Text
+              style={{
+                color: "#78350f",
+                fontSize: fs(13.5),
+                lineHeight: lh(13.5, 1.42),
+                fontWeight: "600",
+              }}
+            >
+              {dict.location.privacyOffsetBanner}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+              {!session ? (
+                <Button
+                  title={dict.nav.login}
+                  icon="log-in-outline"
+                  variant="outline"
+                  size="sm"
+                  onPress={onRequireLogin}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+              <Button
+                title={locale === "ne" ? "कलंकी अफिस सम्पर्क" : "Contact Kalanki Office"}
+                icon="logo-whatsapp"
+                size="sm"
+                onPress={() =>
+                  void Linking.openURL(
+                    buildPlatformWhatsAppUrl(
+                      `Namaste Job Sewa Kalanki Office, I would like exact workplace location access for "${job.title}" (${job.companyName}).${
+                        authMe?.email ? ` Account: ${authMe.email}` : ""
+                      }`,
+                    ),
+                  )
+                }
+                style={{ flex: 1 }}
+              />
+            </View>
+          </>
+        )}
       </Card>
 
       <Card>

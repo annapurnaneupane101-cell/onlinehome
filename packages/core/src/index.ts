@@ -3,6 +3,7 @@ export * from "./auth/supabase";
 export * from "./auth/identity";
 export * from "./auth/handoff";
 export * from "./locations/service";
+export * from "./locations/privacy";
 export * from "./devices/service";
 export * from "./properties/service";
 export * from "./jobs/service";

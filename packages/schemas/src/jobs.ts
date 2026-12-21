@@ -63,6 +63,15 @@ export const createJobSchema = z.object({
   location: z.string().trim().min(2).max(255).default("Kathmandu, Nepal"),
   locationNe: z.string().trim().max(255).optional().or(z.literal("")),
   locationId: z.number().int().positive().nullable().optional(),
+  /** Exact business coordinates stored privately; public views receive deterministic ~150m offset */
+  coordinates: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    })
+    .nullable()
+    .optional(),
+  exactAddress: z.string().trim().max(300).optional().or(z.literal("")),
   jobType: z.enum(JOB_TYPE).default("on-site"),
   workType: z.enum(WORK_TYPE).default("full-time"),
   jobLevel: z.enum(JOB_LEVEL).default("mid level"),
@@ -147,6 +156,12 @@ export interface JobDto {
   location: string;
   locationEn: string;
   locationNe: string | null;
+  /** Distorted ~150m public business coordinates, or exact if viewer is Admin/Agent/Employer/Approved */
+  coordinates?: { lat: number; lng: number } | null;
+  /** Strictly null unless viewer is Admin, Field Agent, Employer owner, or Admin-approved */
+  exactAddress?: string | null;
+  isApproxLocation?: boolean;
+  isExactLocationUnlocked?: boolean;
   jobType: string;
   workType: string;
   jobLevel: string;

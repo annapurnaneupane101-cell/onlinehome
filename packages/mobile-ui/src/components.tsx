@@ -160,6 +160,12 @@ export function getCategoryIcon(slugOrIcon?: string | null): {
   bg: string;
 } {
   const key = (slugOrIcon || "").toLowerCase();
+  if (key.includes("alert") || key.includes("sos") || key.includes("emerg")) {
+    return { icon: "warning", tint: "#dc2626", bg: "#fee2e2" };
+  }
+  if (key.includes("layer") || key.includes("mason") || key.includes("tile")) {
+    return { icon: "layers", tint: "#9a3412", bg: "#ffedd5" };
+  }
   if (key.includes("plumb") || key.includes("water") || key.includes("drop")) {
     return { icon: "water", tint: "#0284c7", bg: "#e0f2fe" };
   }

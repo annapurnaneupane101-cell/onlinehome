@@ -8,28 +8,60 @@ import {
   CarFront,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Home,
   LandPlot,
+  Lock,
+  LogIn,
   MapPin,
+  MessageCircle,
   Phone,
   Share2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   buildPlatformWhatsAppUrl,
   PROPERTY_FACILITY_CATALOG,
 } from "@onlinehome/schemas";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import AgentDetail from "./AgentDetail";
 import VideoSection from "./VideoSection";
 
 function Details({ listingDetail }) {
-  const { locale } = useLocale();
+  const { user, openAuthModal } = useAuth();
+  const { locale, dict } = useLocale();
   const isNe = locale === "ne";
 
   if (!listingDetail) {
     return null;
   }
+
+  const isExactUnlocked = Boolean(listingDetail.isExactLocationUnlocked);
+  let parsedCoords = listingDetail.coordinates;
+  if (typeof parsedCoords === "string") {
+    try {
+      parsedCoords = JSON.parse(parsedCoords);
+    } catch {
+      parsedCoords = null;
+    }
+  }
+  const navLat = Number(parsedCoords?.lat ?? parsedCoords?.latitude);
+  const navLng = Number(parsedCoords?.lng ?? parsedCoords?.longitude);
+  const hasValidCoords = Number.isFinite(navLat) && Number.isFinite(navLng);
+
+  const kalankiLocationWhatsAppHref = buildPlatformWhatsAppUrl(
+    [
+      "Namaste OnlineHome Kalanki Office,",
+      `I would like exact location access for Property #${listingDetail.id}: ${
+        listingDetail.post_title || listingDetail.propertyType || "Property"
+      }.`,
+      user?.email ? `My account email: ${user.email}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
 
   const titleText =
     (isNe && listingDetail.post_title_ne) ||
@@ -170,31 +202,94 @@ function Details({ listingDetail }) {
         title={titleText}
       />
 
-      {/* Approximate Location Map (~450m Privacy Circle) */}
+      {/* Privacy-Protected / Exact Unlocked Location Map */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
         <div className="p-4 sm:p-5 pb-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
             <MapPin className="h-5 w-5 text-emerald-600 shrink-0" />
             <span>
-              {isNe ? "अनुमानित स्थान (नक्सा)" : "Approximate Location on Map"}
+              {isExactUnlocked
+                ? isNe
+                  ? "प्रमाणित सही स्थान (नक्सा)"
+                  : "Verified Exact Location on Map"
+                : isNe
+                  ? "अनुमानित स्थान (नक्सा)"
+                  : "Approximate Location on Map"}
             </span>
           </h2>
-          <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-800 self-start sm:self-auto">
-            ~450m {isNe ? "गोपनीयता क्षेत्र" : "Privacy Area"}
-          </span>
+          {isExactUnlocked ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-1 text-xs font-extrabold text-emerald-900 self-start sm:self-auto">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+              <span>{dict.location.exactUnlockedBadge}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-extrabold text-amber-900 self-start sm:self-auto">
+              <Lock className="h-3.5 w-3.5 text-amber-700" />
+              <span>{dict.location.approxPrivacyBadge}</span>
+            </span>
+          )}
         </div>
-        <div className="px-4 sm:px-5 pb-5">
-          <p className="text-xs sm:text-sm font-semibold text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 mb-3">
-            {isNe
-              ? "घरधनीको गोपनीयताका लागि अनुमानित स्थान देखाइएको छ। वास्तविक ठेगाना अनलाइनहोम प्रमाणीकरणपछि मात्र उपलब्ध गराइन्छ।"
-              : "Approximate location is shown on purpose to protect owner privacy. Exact house location is shared only after OnlineHome verification."}
-          </p>
+        <div className="px-4 sm:px-5 pb-5 space-y-3">
+          {isExactUnlocked ? (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="text-xs sm:text-sm text-emerald-950">
+                <p className="font-extrabold text-emerald-900">
+                  {dict.location.exactUnlockedBadge}
+                </p>
+                {listingDetail.real_address_ ? (
+                  <p className="font-semibold text-slate-800 mt-0.5">
+                    {listingDetail.real_address_}
+                  </p>
+                ) : null}
+              </div>
+              {hasValidCoords && (
+                <a
+                  href={`https://www.google.com/maps?q=${encodeURIComponent(`${navLat},${navLng}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 text-xs font-extrabold shadow-xs transition-colors shrink-0"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>{isNe ? "Google Maps मा खोल्नुहोस्" : "Open Exact Pin in Maps"}</span>
+                </a>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 px-3.5 py-3 space-y-2.5">
+              <p className="text-xs sm:text-sm font-semibold text-emerald-950 leading-relaxed">
+                {dict.location.privacyOffsetBanner}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal({ mode: "signin" })}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 text-xs font-extrabold transition-colors cursor-pointer"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>{isNe ? "लगइन गर्नुहोस्" : "Sign In"}</span>
+                  </button>
+                )}
+                <a
+                  href={kalankiLocationWhatsAppHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white px-3.5 py-2 text-xs font-extrabold transition-colors"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>{isNe ? "कलंकी अफिस सम्पर्क" : "Contact Kalanki Office"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-xl overflow-hidden border border-slate-200">
             <div className="h-[280px] sm:h-[340px] relative">
               <OpenStreetMapSection
                 coordinates={listingDetail.coordinates}
                 listing={[listingDetail]}
-                approximateMode
+                approximateMode={!isExactUnlocked}
+                exactUnlocked={isExactUnlocked}
                 className="w-full h-full absolute inset-0"
               />
             </div>

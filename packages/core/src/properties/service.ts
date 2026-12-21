@@ -15,10 +15,25 @@ import {
 } from "@onlinehome/schemas";
 import { AppError } from "../errors";
 import { enableSelfServiceCapability, type AuthContext } from "../auth/identity";
+import {
+  canViewExactLocation,
+  getPrivateExactLocationMap,
+  upsertPrivateExactLocation,
+  type ExactLocationRecord,
+} from "../locations/privacy";
 
 function parseCoordinates(raw: unknown): { lat: number; lng: number } | null {
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw as Record<string, unknown>;
+  if (!raw) return null;
+  let candidate: unknown = raw;
+  if (typeof candidate === "string") {
+    try {
+      candidate = JSON.parse(candidate);
+    } catch {
+      return null;
+    }
+  }
+  if (!candidate || typeof candidate !== "object") return null;
+  const obj = candidate as Record<string, unknown>;
   const lat = Number(obj.lat ?? obj.latitude);
   const lng = Number(obj.lng ?? obj.longitude);
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
@@ -63,17 +78,29 @@ function serializeListing(
     gharbeti_name: string | null;
     gharbeti_number: string | null;
     real_address_: string | null;
+    createdBy?: string | null;
+    owner_user_id?: string | null;
     listingImages?: Array<{ url: string | null }>;
     listingVideos?: Array<{ url: string | null }>;
   },
   locale: Locale,
   viewer: AuthContext | null,
+  exactRecord?: ExactLocationRecord | null,
 ): PropertyDto {
-  const showPrivate = canViewGharbetiPrivateContact(viewer);
+  const showPrivateContact = canViewGharbetiPrivateContact(viewer);
+  const showExactLocation = canViewExactLocation(viewer, {
+    ownerUserId: row.owner_user_id ?? null,
+    ownerEmail: row.createdBy ?? null,
+  });
   const titleEn = row.post_title || `${row.propertyType || "Property"} in ${row.address || "Kathmandu"}`;
   const descEn = row.description || "";
   const addressEn = row.address || row.full_address || "Kathmandu, Nepal";
   const cleanAction = (row.action || "Rent").replace(/^'|'::.*$/g, "");
+  const publicCoords = parseCoordinates(row.coordinates);
+  const effectiveCoords =
+    showExactLocation && exactRecord
+      ? { lat: exactRecord.lat, lng: exactRecord.lng }
+      : publicCoords;
 
   return {
     id: row.id.toString(),
@@ -91,7 +118,8 @@ function serializeListing(
     roomType: row.roomType ?? null,
     unitCount: row.unit_count ?? 1,
     facilities: Array.isArray(row.facilities) ? row.facilities : [],
-    isApproxLocation: row.is_approx_location ?? true,
+    isApproxLocation: showExactLocation && Boolean(exactRecord) ? false : true,
+    isExactLocationUnlocked: showExactLocation && Boolean(exactRecord || row.real_address_),
     price: row.price ?? null,
     rooms: row.rooms !== null && row.rooms !== undefined ? Number(row.rooms) : null,
     bathrooms: row.bathrooms ?? null,
@@ -99,7 +127,7 @@ function serializeListing(
     area: row.area ?? null,
     petsAllowed: row.petsAllowed ?? null,
     waterTypes: Array.isArray(row.waterType) ? row.waterType.map(String) : [],
-    coordinates: parseCoordinates(row.coordinates),
+    coordinates: effectiveCoords,
     images: (row.listingImages || []).map((i) => i.url).filter((u): u is string => Boolean(u)),
     videos: extractYouTubeVideos(
       (row.listingVideos || []).map((v) => v.url),
@@ -111,9 +139,11 @@ function serializeListing(
     khaliHuneDate: row.khali_hune_date ? row.khali_hune_date.toISOString().slice(0, 10) : null,
     views: row.views ? Number(row.views) : 0,
     createdAt: row.created_at.toISOString(),
-    gharbetiName: showPrivate ? row.gharbeti_name ?? null : null,
-    gharbetiNumber: showPrivate ? row.gharbeti_number ?? null : null,
-    realAddress: showPrivate ? row.real_address_ ?? null : null,
+    gharbetiName: showPrivateContact ? row.gharbeti_name ?? null : null,
+    gharbetiNumber: showPrivateContact ? row.gharbeti_number ?? null : null,
+    realAddress: showExactLocation
+      ? exactRecord?.exactAddress ?? row.real_address_ ?? null
+      : null,
   };
 }
 
@@ -198,8 +228,17 @@ export async function listProperties(
     prisma.listing.count({ where }),
   ]);
 
+  const exactMap = viewer
+    ? await getPrivateExactLocationMap(
+        "listing",
+        rows.map((r) => r.id.toString()),
+      )
+    : new Map<string, ExactLocationRecord>();
+
   return {
-    items: rows.map((row) => serializeListing(row, locale, viewer)),
+    items: rows.map((row) =>
+      serializeListing(row, locale, viewer, exactMap.get(row.id.toString()) ?? null),
+    ),
     total,
     page,
     limit,
@@ -236,7 +275,11 @@ export async function getPropertyById(
     .update({ where: { id }, data: { views: (row.views ?? BigInt(0)) + BigInt(1) } })
     .catch(() => null);
 
-  return serializeListing(row, locale, viewer);
+  const exactMap = viewer
+    ? await getPrivateExactLocationMap("listing", [row.id.toString()])
+    : new Map<string, ExactLocationRecord>();
+
+  return serializeListing(row, locale, viewer, exactMap.get(row.id.toString()) ?? null);
 }
 
 export async function createPendingProperty(
@@ -323,6 +366,22 @@ export async function createPendingProperty(
     },
     include: { pendinglistingimages: true },
   });
+
+  if (input.coordinates) {
+    const { publicCoords } = await upsertPrivateExactLocation(
+      "pending_listing",
+      created.id.toString(),
+      input.coordinates.lat,
+      input.coordinates.lng,
+      address,
+    );
+    await prisma.pending_listings
+      .update({
+        where: { id: created.id },
+        data: { coordinates: publicCoords, is_approx_location: true },
+      })
+      .catch(() => null);
+  }
 
   return {
     id: created.id.toString(),

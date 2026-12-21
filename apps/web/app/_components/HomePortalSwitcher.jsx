@@ -67,9 +67,9 @@ export default function HomePortalSwitcher() {
             </div>
           </button>
 
-          {/* Card 2 — Home Maintenance */}
+          {/* Card 2 — Mistri Sewa */}
           <Link
-            href={localizePath("/services")}
+            href={localizePath("/mistri-sewa")}
             className="group relative flex flex-col justify-between rounded-2xl bg-white/10 hover:bg-white/15 p-5 sm:p-6 text-left ring-1 ring-white/25 hover:ring-cyan-400 shadow-lg shadow-slate-950/40 transition-all duration-200 hover:-translate-y-0.5 h-full"
           >
             <div className="flex items-start justify-between gap-2">

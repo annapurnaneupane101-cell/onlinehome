@@ -25,6 +25,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entry(base, "/", now, "hourly", 1.0),
       entry(base, "/browse", now, "hourly", 0.95),
       entry(base, "/hire", now, "weekly", 0.85),
+      entry(base, "/about", now, "monthly", 0.6),
+      entry(base, "/faq", now, "monthly", 0.6),
+      entry(base, "/privacy-policy", now, "monthly", 0.5),
+      entry(base, "/data-deletion-policy", now, "monthly", 0.5),
     ];
   }
 
@@ -34,13 +38,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry(base, "/rent", now, "daily", 0.9),
     entry(base, "/sell", now, "daily", 0.9),
     entry(base, "/all-properties", now, "hourly", 0.9),
-    entry(base, "/services", now, "daily", 0.9),
+    entry(base, "/mistri-sewa", now, "daily", 0.9),
     entry(base, "/request-property", now, "weekly", 0.8),
     entry(base, "/add-new-listing", now, "weekly", 0.8),
     entry(base, "/kistacalculator", now, "monthly", 0.7),
     entry(base, "/about", now, "monthly", 0.6),
     entry(base, "/our-services", now, "monthly", 0.6),
     entry(base, "/faq", now, "monthly", 0.6),
+    entry(base, "/privacy-policy", now, "monthly", 0.5),
+    entry(base, "/data-deletion-policy", now, "monthly", 0.5),
   ];
 
   // Include /jobs in OnlineHome sitemap only while JobSewa is hosted under /jobs

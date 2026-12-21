@@ -24,6 +24,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { extractLocaleFromPath } from "@/lib/locale";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
+import LocationChip from "@/components/LocationChip";
 import TextScaleToggle from "@/components/TextScaleToggle";
 import PortalHandoffLink from "@/components/PortalHandoffLink";
 import logo from "../../public/logo.png";
@@ -182,6 +183,14 @@ const NavDrawer = ({
             <LocaleSwitcher showIcon={false} />
           </div>
 
+          {/* Location Selector */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider shrink-0">
+              {dict.location.currentLocation}
+            </span>
+            <LocationChip compact />
+          </div>
+
           {/* Account Card / Sign In & Sign Up */}
           {isAuthenticated ? (
             <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-3">
@@ -229,7 +238,7 @@ const NavDrawer = ({
                   <span>{dict.nav.myListings}</span>
                 </Link>
                 <Link
-                  href={localizePath("/services")}
+                  href={localizePath("/mistri-sewa")}
                   onClick={onClose}
                   className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-white transition-colors"
                 >
@@ -300,7 +309,7 @@ const NavDrawer = ({
               <span>{dict.nav.requestProperty}</span>
             </Link>
             <Link
-              href={localizePath("/services")}
+              href={localizePath("/mistri-sewa")}
               onClick={onClose}
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-cyan-50/80 text-cyan-950 hover:bg-cyan-100 transition-colors"
             >
@@ -501,7 +510,7 @@ const Header = memo(function Header() {
             </Link>
 
             <Link
-              href={localizePath("/services")}
+              href={localizePath("/mistri-sewa")}
               prefetch={false}
               className="inline-flex items-center gap-2 rounded-xl px-3 xl:px-4 py-2.5 text-[15px] xl:text-base font-extrabold text-slate-800 hover:bg-cyan-50 hover:text-cyan-800 transition-colors whitespace-nowrap"
             >
@@ -518,8 +527,9 @@ const Header = memo(function Header() {
             </PortalHandoffLink>
           </nav>
 
-          {/* Right: Text Size + Language Pill + Prominent Post CTAs + Sign In / Avatar + ☰ Drawer */}
+          {/* Right: Location + Text Size + Language Pill + Prominent Post CTAs + Sign In / Avatar + ☰ Drawer */}
           <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
+            <LocationChip />
             <TextScaleToggle />
             <LocaleSwitcher compact />
 
@@ -580,7 +590,7 @@ const Header = memo(function Header() {
                     <span>{dict.nav.myListings}</span>
                   </Link>
                   <Link
-                    href={localizePath("/services")}
+                    href={localizePath("/mistri-sewa")}
                     prefetch={false}
                     className="flex items-center gap-2.5 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >

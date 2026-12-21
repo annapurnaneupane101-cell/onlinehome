@@ -13,12 +13,18 @@ import {
   Trash2,
   AlertCircle,
   RefreshCw,
-  Pencil
+  Pencil,
+  MapPin,
+  ShieldCheck,
+  ShieldOff,
+  ExternalLink,
 } from "lucide-react";
+import { toast } from "sonner";
 import AdminDashboard from "@/components/admin/AdminDashboard";
 
 interface UserProfile {
   id: string;
+  user_id?: string | null;
   full_name: string | null;
   email: string;
   avatar_url: string | null;
@@ -36,6 +42,11 @@ interface UserProfile {
   auth_provider: string;
   phone?: string | null;
   is_number_verified?: boolean;
+  exact_location_approved?: boolean;
+  exact_location_approved_at?: string | null;
+  exact_location_expires_at?: string | null;
+  exact_location_approved_by?: string | null;
+  exact_location_note?: string | null;
 }
 
 const UsersPage: React.FC = () => {
@@ -48,6 +59,11 @@ const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [filterEmailVerified, setFilterEmailVerified] = useState<string>("all");
   const [filterPhoneVerified, setFilterPhoneVerified] = useState<string>("all");
+  const [filterLocationApproved, setFilterLocationApproved] = useState<string>("all");
+  const [approvalModalUser, setApprovalModalUser] = useState<UserProfile | null>(null);
+  const [approvalDuration, setApprovalDuration] = useState<string>("30");
+  const [approvalNote, setApprovalNote] = useState<string>("");
+  const [savingApproval, setSavingApproval] = useState(false);
 
   useEffect(() => {
     fetchUsers();
@@ -120,10 +136,65 @@ const UsersPage: React.FC = () => {
     }
   };
 
+  const isUserLocationApproved = (u: UserProfile) => {
+    if (!u.exact_location_approved) return false;
+    if (!u.exact_location_expires_at) return true;
+    return new Date(u.exact_location_expires_at).getTime() > Date.now();
+  };
+
+  const openApprovalModal = (u: UserProfile) => {
+    setApprovalModalUser(u);
+    setApprovalDuration("30");
+    setApprovalNote(u.exact_location_note || "");
+  };
+
+  const handleSaveLocationApproval = async (
+    targetUser: UserProfile,
+    approved: boolean,
+    durationDays: number | null,
+    note?: string | null,
+  ) => {
+    const targetId = targetUser.user_id || targetUser.id;
+    setSavingApproval(true);
+    try {
+      const res = await fetch(`/api/v1/admin/location-approvals/${encodeURIComponent(targetId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          approved,
+          durationDays,
+          note: note?.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json?.error?.message || "Failed to update exact location access.");
+        return;
+      }
+      toast.success(
+        approved
+          ? `Exact location access approved for ${targetUser.full_name || targetUser.email}`
+          : `Exact location access revoked for ${targetUser.full_name || targetUser.email}`,
+      );
+      setApprovalModalUser(null);
+      await fetchUsers();
+    } catch {
+      toast.error("Network error updating exact location access.");
+    } finally {
+      setSavingApproval(false);
+    }
+  };
+
   const filteredUsers = users.filter((user) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      user.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email?.toLowerCase().includes(searchTerm.toLowerCase());
+      !q ||
+      user.full_name?.toLowerCase().includes(q) ||
+      user.email?.toLowerCase().includes(q) ||
+      user.phone?.toLowerCase().includes(q) ||
+      user.full_address?.toLowerCase().includes(q) ||
+      user.address?.toLowerCase().includes(q);
     const matchesEmail =
       filterEmailVerified === "all" ||
       (filterEmailVerified === "verified" && user.email_verified) ||
@@ -132,7 +203,12 @@ const UsersPage: React.FC = () => {
       filterPhoneVerified === "all" ||
       (filterPhoneVerified === "verified" && user.is_number_verified) ||
       (filterPhoneVerified === "unverified" && !user.is_number_verified);
-    return matchesSearch && matchesEmail && matchesPhone;
+    const approvedNow = isUserLocationApproved(user);
+    const matchesLoc =
+      filterLocationApproved === "all" ||
+      (filterLocationApproved === "approved" && approvedNow) ||
+      (filterLocationApproved === "not_approved" && !approvedNow);
+    return matchesSearch && matchesEmail && matchesPhone && matchesLoc;
   });
 
   return (
@@ -167,6 +243,15 @@ const UsersPage: React.FC = () => {
               <option value="verified">Phone Verified</option>
               <option value="unverified">Phone Unverified</option>
             </select>
+            <select
+              value={filterLocationApproved}
+              onChange={(e) => setFilterLocationApproved(e.target.value)}
+              className="py-2 px-2 border rounded"
+            >
+              <option value="all">All Location Access</option>
+              <option value="approved">Exact Location Approved</option>
+              <option value="not_approved">Not Approved</option>
+            </select>
             <button
               onClick={fetchUsers}
               className="p-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
@@ -196,6 +281,8 @@ const UsersPage: React.FC = () => {
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Saved GPS Location</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Exact Location Access</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
@@ -237,6 +324,65 @@ const UsersPage: React.FC = () => {
                         </div>
                       )}
                     </td>
+                    <td className="px-6 py-4">
+                      <div className="text-xs font-medium text-gray-800 max-w-[210px] truncate">
+                        {user.full_address || user.address || "Not captured yet"}
+                      </div>
+                      {typeof user.latitude === "number" && typeof user.longitude === "number" ? (
+                        <a
+                          href={`https://www.openstreetmap.org/?mlat=${user.latitude}&mlon=${user.longitude}#map=17/${user.latitude}/${user.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline mt-0.5"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                          <span>
+                            {user.latitude.toFixed(4)}, {user.longitude.toFixed(4)}
+                          </span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-gray-400">No GPS pin</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {isUserLocationApproved(user) ? (
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Approved
+                          </span>
+                          <div className="text-[11px] text-gray-500">
+                            {user.exact_location_expires_at
+                              ? `Until ${new Date(user.exact_location_expires_at).toLocaleDateString()}`
+                              : "Permanent"}
+                          </div>
+                          {user.exact_location_note && (
+                            <div className="text-[11px] text-slate-500 max-w-[170px] truncate" title={user.exact_location_note}>
+                              Note: {user.exact_location_note}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            disabled={savingApproval}
+                            onClick={() => handleSaveLocationApproval(user, false, null)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800 cursor-pointer"
+                          >
+                            <ShieldOff className="h-3.5 w-3.5" />
+                            Revoke
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openApprovalModal(user)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          Approve Exact
+                        </button>
+                      )}
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
                         {user.user_role}
@@ -274,6 +420,76 @@ const UsersPage: React.FC = () => {
 
 
         {/* Edit Modal */}
+        {approvalModalUser && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Approve Exact Location Access
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Grant verified exact house &amp; business coordinates to{" "}
+                  <strong>{approvalModalUser.full_name || approvalModalUser.email}</strong> (
+                  {approvalModalUser.email}).
+                </p>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Access Duration
+                  </label>
+                  <select
+                    value={approvalDuration}
+                    onChange={(e) => setApprovalDuration(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="30">30 Days</option>
+                    <option value="90">90 Days</option>
+                    <option value="365">1 Year</option>
+                    <option value="permanent">Permanent (Until Revoked)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Internal Kalanki Office Note (Admin-only, never shown publicly)
+                  </label>
+                  <input
+                    type="text"
+                    value={approvalNote}
+                    onChange={(e) => setApprovalNote(e.target.value)}
+                    placeholder="e.g., Office visit verified · receipt #..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setApprovalModalUser(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingApproval}
+                  onClick={() =>
+                    handleSaveLocationApproval(
+                      approvalModalUser,
+                      true,
+                      approvalDuration === "permanent" ? null : Number(approvalDuration),
+                      approvalNote,
+                    )
+                  }
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+                >
+                  {savingApproval ? "Saving..." : "Confirm Approval"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {showEditModal && editingUser && (
           <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
             <div className="bg-white p-6 rounded-lg shadow-lg w-[95%] max-w-6xl">

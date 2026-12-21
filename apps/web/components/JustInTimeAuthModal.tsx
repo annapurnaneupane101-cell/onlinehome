@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { X, Mail, Lock, User as UserIcon, Phone, Sparkles, Loader2 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useLocale } from "@/contexts/LocaleContext";
+import { ENABLE_FACEBOOK_AUTH } from "@/lib/auth/flags";
+import { isValidContactPhone, normalizeContactPhone } from "@onlinehome/schemas";
 import { toast } from "sonner";
 
 export interface AuthModalOptions {
@@ -65,6 +67,7 @@ export function JustInTimeAuthModal({
   const { dict, locale } = useLocale();
   const router = useRouter();
 
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">(options.mode || "signin");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -75,6 +78,7 @@ export function JustInTimeAuthModal({
 
   useEffect(() => {
     if (open) {
+      setShowEmailForm(false);
       setMode(options.mode || "signin");
       setErrorMsg(null);
       setLoading(null);
@@ -132,6 +136,11 @@ export function JustInTimeAuthModal({
       return;
     }
 
+    if (mode === "signup" && !isValidContactPhone(contactPhone)) {
+      setErrorMsg(dict.auth.phoneInvalid);
+      return;
+    }
+
     setLoading("email");
     try {
       if (mode === "signin") {
@@ -153,7 +162,7 @@ export function JustInTimeAuthModal({
         const { data, error } = await onSignUpEmail(email, password, {
           full_name: fullName.trim(),
           name: fullName.trim(),
-          phoneNumber: contactPhone.trim() || undefined,
+          phoneNumber: normalizeContactPhone(contactPhone),
         });
         if (error) {
           setErrorMsg(error.message || "Could not create account.");
@@ -233,7 +242,7 @@ export function JustInTimeAuthModal({
             </div>
           )}
 
-          {/* 1-Tap Social Auth (Google & Facebook — large official brand buttons) */}
+          {/* 1-Tap Social Auth (Google primary + optional Email toggle) */}
           <div className="grid grid-cols-1 gap-3">
             <button
               type="button"
@@ -249,70 +258,92 @@ export function JustInTimeAuthModal({
               <span>{dict.auth.continueGoogle}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={loading !== null}
-              onClick={() => void handleOAuth("facebook")}
-              className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
-            >
-              {loading === "facebook" ? (
-                <Loader2 className="h-6 w-6 animate-spin text-white" />
-              ) : (
-                <FacebookSvg />
-              )}
-              <span>{dict.auth.continueFacebook}</span>
-            </button>
+            {ENABLE_FACEBOOK_AUTH && (
+              <button
+                type="button"
+                disabled={loading !== null}
+                onClick={() => void handleOAuth("facebook")}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                {loading === "facebook" ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
+                ) : (
+                  <FacebookSvg />
+                )}
+                <span>{dict.auth.continueFacebook}</span>
+              </button>
+            )}
+
+            {!showEmailForm && (
+              <button
+                type="button"
+                disabled={loading !== null}
+                onClick={() => setShowEmailForm(true)}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 py-3 text-base font-extrabold text-slate-800 hover:bg-slate-100 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                <Mail className="h-5 w-5 text-emerald-700" />
+                <span>{dict.auth.continueEmail}</span>
+              </button>
+            )}
           </div>
 
-          {/* Divider */}
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-slate-200" />
-            <span className="bg-white px-3 text-xs font-semibold text-slate-500 whitespace-nowrap">
-              {dict.auth.orEmail}
-            </span>
-            <div className="w-full border-t border-slate-200" />
-          </div>
-
-          {/* Mode Tabs */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signin");
-                setErrorMsg(null);
-              }}
-              className={`rounded-lg py-2 transition-all cursor-pointer ${
-                mode === "signin"
-                  ? "bg-white text-emerald-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {dict.nav.login}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setErrorMsg(null);
-              }}
-              className={`rounded-lg py-2 transition-all cursor-pointer ${
-                mode === "signup"
-                  ? "bg-white text-emerald-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {dict.nav.signup}
-            </button>
-          </div>
-
-          {errorMsg && (
+          {errorMsg && !showEmailForm && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
               {errorMsg}
             </div>
           )}
 
-          {/* Email Form */}
-          <form onSubmit={handleEmailSubmit} className="space-y-3">
+          {showEmailForm && (
+            <>
+              {/* Divider */}
+              <div className="relative flex items-center justify-center">
+                <div className="w-full border-t border-slate-200" />
+                <span className="bg-white px-3 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                  {dict.auth.orEmail}
+                </span>
+                <div className="w-full border-t border-slate-200" />
+              </div>
+
+              {/* Mode Tabs */}
+              <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signin");
+                    setErrorMsg(null);
+                  }}
+                  className={`rounded-lg py-2 transition-all cursor-pointer ${
+                    mode === "signin"
+                      ? "bg-white text-emerald-800 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {dict.nav.login}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signup");
+                    setErrorMsg(null);
+                  }}
+                  className={`rounded-lg py-2 transition-all cursor-pointer ${
+                    mode === "signup"
+                      ? "bg-white text-emerald-800 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {dict.nav.signup}
+                </button>
+              </div>
+
+              {errorMsg && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                  {errorMsg}
+                </div>
+              )}
+
+              {/* Email Form */}
+              <form onSubmit={handleEmailSubmit} className="space-y-3">
             {mode === "signup" && (
               <div className="relative">
                 <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -357,9 +388,10 @@ export function JustInTimeAuthModal({
                 <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <input
                   type="tel"
+                  required
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder={dict.auth.contactPhoneOptional}
+                  placeholder={dict.auth.contactPhoneRequired}
                   className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 outline-none"
                 />
               </div>
@@ -374,6 +406,8 @@ export function JustInTimeAuthModal({
               <span>{mode === "signin" ? dict.auth.signIn : dict.auth.signUp}</span>
             </button>
           </form>
+            </>
+          )}
         </div>
       </div>
     </div>

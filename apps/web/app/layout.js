@@ -3,6 +3,7 @@ import "./globals.css";
 import Provider from "./Provider.tsx";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { LocationProvider } from "@/contexts/LocationContext";
 import { LocaleProvider } from "@/contexts/LocaleContext";
 import { TextScaleProvider } from "@/contexts/TextScaleContext";
 import { getServerLocale } from "@/lib/locale-server";
@@ -52,10 +53,12 @@ export default async function RootLayout({ children }) {
         <TextScaleProvider>
           <LocaleProvider initialLocale={locale}>
             <AuthProvider>
-              <Provider initialIsJobSewaDomain={isJobSewaDomain}>
-                <Toaster position="top-right" richColors />
-                {children}
-              </Provider>
+              <LocationProvider>
+                <Provider initialIsJobSewaDomain={isJobSewaDomain}>
+                  <Toaster position="top-right" richColors />
+                  {children}
+                </Provider>
+              </LocationProvider>
             </AuthProvider>
           </LocaleProvider>
         </TextScaleProvider>

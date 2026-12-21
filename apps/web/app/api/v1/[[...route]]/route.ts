@@ -5,6 +5,8 @@ import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@s
 import { prisma } from "@onlinehome/db";
 import { normalizeLocale, translate, type Locale } from "@onlinehome/i18n";
 import {
+  acceptMistriOfferSchema,
+  adminApproveProviderSchema,
   adminBookingsQuerySchema,
   adminPaymentDecisionSchema,
   adminPaymentsQuerySchema,
@@ -15,6 +17,7 @@ import {
   CapabilitySchema,
   claimGuestPropertySchema,
   createJobSchema,
+  createMistriOfferSchema,
   createPropertyRequestSchema,
   createPropertySchema,
   createProviderSchema,
@@ -25,20 +28,29 @@ import {
   initiatePaymentSchema,
   jobQuerySchema,
   manualPaymentProofSchema,
+  nearbyMistrisQuerySchema,
   newsletterSubscribeSchema,
   propertyQuerySchema,
+  registerMistriSchema,
   registerPushTokenSchema,
   updateApplicationStatusSchema,
   updateBookingStatusSchema,
+  updateExactLocationApprovalSchema,
   updateJobSchema,
+  updateMistriJobProgressSchema,
+  updateMistriOnlineStatusSchema,
   updateProfileSchema,
   whatsappLeadSchema,
+  calculateDistanceKm,
+  NEPAL_QUICK_AREAS,
 } from "@onlinehome/schemas";
 import {
+  acceptBookingOffer,
   adminApproveOrRejectPayment,
   adminSetUserCapability,
   AppError,
   applyToJob,
+  approveServiceProvider,
   assertAuthenticated,
   assertCapability,
   assignBookingProvider,
@@ -55,11 +67,13 @@ import {
   deactivateDevicePushToken,
   deleteJob,
   enableSelfServiceCapability,
+  getAdminLiveMaintenanceBoard,
   getAllowedHandoffOrigins,
   getApplicantProfile,
   getBookingById,
   getEsewaCheckoutHtml,
   getJobById,
+  getMyMistriProfile,
   getPaymentStatus,
   getPropertyById,
   getSupabaseAnonKey,
@@ -67,30 +81,40 @@ import {
   initiatePayment,
   isAppError,
   listAdminBookings,
+  listAdminLocationApprovals,
   listAdminPayments,
   listEmployerApplications,
   listEmployerJobs,
   listJobs,
   listLocations,
+  listMistriActiveJobs,
+  listMistriNearbyRequests,
   listMyApplications,
   listMyBookings,
   listMyPayments,
   listMyProperties,
   listMyPropertyRequests,
+  listNearbyOnlineMistris,
   listProperties,
   listSavedJobs,
   listServiceCategories,
   listServiceProviders,
   registerDevicePushToken,
+  registerMistriProfile,
   resolveUnifiedIdentity,
   submitManualPaymentProof,
+  submitMistriOffer,
   submitServiceReview,
   toggleSaveJob,
   updateAdminBookingStatus,
+  updateAdminLocationApproval,
   updateApplicantProfile,
   updateEmployerApplicationStatus,
   updateJob,
+  updateMistriJobProgress,
+  updateMyMistriStatus,
   updateUnifiedProfile,
+  upsertPrivateExactLocation,
   verifyEsewaCallback,
   verifyKhaltiCallback,
   verifySupabaseBearerToken,
@@ -250,6 +274,28 @@ app.get("/health", async (c) => {
   });
 });
 
+app.get("/geo/country", (c) => {
+  const rawCountry =
+    c.req.header("x-vercel-ip-country") ||
+    c.req.header("cf-ipcountry") ||
+    c.req.header("x-country-code") ||
+    "";
+  const normalized = rawCountry.trim().toUpperCase();
+  const countryCode = /^[A-Z]{2}$/.test(normalized) && normalized !== "XX" ? normalized : null;
+  const isNepal = countryCode ? countryCode === "NP" : null;
+  const recommendedLocale = isNepal === null ? null : isNepal ? "ne" : "en";
+
+  c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+  return c.json({
+    ok: true,
+    data: {
+      countryCode,
+      isNepal,
+      recommendedLocale,
+    },
+  });
+});
+
 app.get("/locations", async (c) => {
   const locale = c.get("locale");
   const data = await listLocations({
@@ -259,6 +305,121 @@ app.get("/locations", async (c) => {
     valleyOnly: c.req.query("valley") === "true",
   });
   return c.json({ ok: true, data, meta: { locale, total: data.length } });
+});
+
+app.get("/locations/reverse", async (c) => {
+  const locale = c.get("locale");
+  const lat = Number(c.req.query("lat"));
+  const lng = Number(c.req.query("lng"));
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new AppError(400, "VALIDATION_ERROR", "Valid lat and lng query parameters are required.");
+  }
+
+  // 1. Match nearest seeded Nepal location from DB for instant reliability
+  const locations = await listLocations({ locale });
+  let nearestDb: { id: number; name: string; city: string; distKm: number } | null = null;
+  for (const loc of locations) {
+    if (typeof loc.latitude !== "number" || typeof loc.longitude !== "number") continue;
+    const distKm = calculateDistanceKm(lat, lng, loc.latitude, loc.longitude);
+    if (!nearestDb || distKm < nearestDb.distKm) {
+      nearestDb = {
+        id: loc.id,
+        name: loc.name,
+        city: loc.district || "Kathmandu",
+        distKm,
+      };
+    }
+  }
+
+  let areaName = nearestDb && nearestDb.distKm <= 25 ? nearestDb.name : "";
+  let city: string | null = nearestDb && nearestDb.distKm <= 25 ? nearestDb.city : null;
+  let fullAddress = areaName && city ? `${areaName}, ${city}` : areaName;
+
+  // 2. Enrich with street/suburb name via Nominatim (non-fatal, strict 2.5s timeout)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const nomRes = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&zoom=16&addressdetails=1`,
+      {
+        headers: {
+          "User-Agent": "OnlineHomeNepal/2.1 (https://onlinehome.com.np)",
+          "Accept-Language": locale === "ne" ? "ne,en" : "en",
+        },
+        signal: controller.signal,
+      },
+    );
+    clearTimeout(timer);
+    if (nomRes.ok) {
+      const nom = (await nomRes.json()) as {
+        display_name?: string;
+        address?: Record<string, string | undefined>;
+      };
+      const addr = nom.address ?? {};
+      const suburb =
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.quarter ||
+        addr.village ||
+        addr.town ||
+        addr.road ||
+        "";
+      const detectedCity =
+        addr.city || addr.municipality || addr.county || addr.state_district || addr.state || "";
+      if (suburb && detectedCity) {
+        areaName = `${suburb}, ${detectedCity}`;
+      } else if (suburb || detectedCity) {
+        areaName = suburb || detectedCity;
+      }
+      if (detectedCity) city = detectedCity;
+      if (nom.display_name) {
+        const parts = nom.display_name
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .slice(0, 3);
+        fullAddress = parts.join(", ");
+      }
+    }
+  } catch {
+    // Fallback cleanly to nearest DB location or quick area
+  }
+
+  if (!areaName) {
+    let nearestPreset: { label: string; city: string; distKm: number } | null = null;
+    for (const preset of NEPAL_QUICK_AREAS) {
+      const distKm = calculateDistanceKm(lat, lng, preset.latitude, preset.longitude);
+      if (!nearestPreset || distKm < nearestPreset.distKm) {
+        nearestPreset = {
+          label: locale === "ne" ? preset.labelNe : preset.labelEn,
+          city: preset.city,
+          distKm,
+        };
+      }
+    }
+    if (nearestPreset && nearestPreset.distKm <= 35) {
+      areaName = nearestPreset.label;
+      city = nearestPreset.city;
+      fullAddress = nearestPreset.label;
+    } else {
+      areaName = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      fullAddress = areaName;
+    }
+  }
+
+  return c.json({
+    ok: true,
+    data: {
+      latitude: lat,
+      longitude: lng,
+      areaName,
+      fullAddress: fullAddress || areaName,
+      city,
+      locationId: nearestDb && nearestDb.distKm <= 25 ? nearestDb.id : null,
+    },
+    meta: { locale },
+  });
 });
 
 app.get("/settings/public", async (c) => {
@@ -686,6 +847,13 @@ app.get("/maintenance/categories", async (c) => {
   return c.json({ ok: true, data, meta: { locale, total: data.length } });
 });
 
+app.get("/maintenance/nearby-mistris", async (c) => {
+  const locale = c.get("locale");
+  const query = parseOrThrow(nearbyMistrisQuerySchema, c.req.query());
+  const data = await listNearbyOnlineMistris(query, locale);
+  return c.json({ ok: true, data, meta: { locale, total: data.length } });
+});
+
 app.post("/maintenance/bookings", async (c) => {
   const auth = c.get("auth");
   assertAuthenticated(auth);
@@ -708,6 +876,14 @@ app.get("/maintenance/bookings/:id", async (c) => {
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
 });
 
+app.post("/maintenance/bookings/:id/accept-offer", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(acceptMistriOfferSchema, await c.req.json());
+  const data = await acceptBookingOffer(auth, c.req.param("id"), input.offerId, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
 app.patch("/maintenance/bookings/:id/cancel", async (c) => {
   const auth = c.get("auth");
   assertAuthenticated(auth);
@@ -722,6 +898,68 @@ app.post("/maintenance/bookings/:id/review", async (c) => {
   const input = parseOrThrow(createServiceReviewSchema, await c.req.json());
   const data = await submitServiceReview(auth, c.req.param("id"), input, c.get("locale"));
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } }, 201);
+});
+
+// ============================================================================
+// MISTRI PARTNER MODE (SELF-REGISTRATION, ONLINE RADAR, LIVE OFFERS & PROGRESS)
+// ============================================================================
+
+app.get("/mistri/profile", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const data = await getMyMistriProfile(auth, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
+app.post("/mistri/register", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(registerMistriSchema, await c.req.json());
+  const data = await registerMistriProfile(auth, input, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } }, 201);
+});
+
+app.patch("/mistri/status", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(updateMistriOnlineStatusSchema, await c.req.json());
+  const data = await updateMyMistriStatus(auth, input, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
+app.get("/mistri/nearby-requests", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const data = await listMistriNearbyRequests(auth, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale"), total: data.length } });
+});
+
+app.post("/mistri/requests/:bookingId/offer", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(createMistriOfferSchema, await c.req.json());
+  const data = await submitMistriOffer(auth, c.req.param("bookingId"), input, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } }, 201);
+});
+
+app.get("/mistri/jobs", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const data = await listMistriActiveJobs(auth, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale"), total: data.length } });
+});
+
+app.patch("/mistri/jobs/:bookingId/progress", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(updateMistriJobProgressSchema, await c.req.json());
+  const data = await updateMistriJobProgress(
+    auth,
+    c.req.param("bookingId"),
+    input,
+    c.get("locale"),
+  );
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
 });
 
 // ============================================================================
@@ -879,6 +1117,11 @@ app.patch("/admin/maintenance/bookings/:id/status", async (c) => {
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
 });
 
+app.get("/admin/maintenance/live-board", async (c) => {
+  const data = await getAdminLiveMaintenanceBoard(c.get("auth")!, c.get("locale"));
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
 app.get("/admin/maintenance/providers", async (c) => {
   const data = await listServiceProviders(c.get("auth")!, c.get("locale"));
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
@@ -888,6 +1131,17 @@ app.post("/admin/maintenance/providers", async (c) => {
   const input = parseOrThrow(createProviderSchema, await c.req.json());
   const data = await createServiceProvider(c.get("auth")!, input, c.get("locale"));
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } }, 201);
+});
+
+app.patch("/admin/maintenance/providers/:id/approval", async (c) => {
+  const input = parseOrThrow(adminApproveProviderSchema, await c.req.json());
+  const data = await approveServiceProvider(
+    c.get("auth")!,
+    c.req.param("id"),
+    input,
+    c.get("locale"),
+  );
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
 });
 
 app.post("/admin/capabilities", async (c) => {
@@ -901,6 +1155,97 @@ app.post("/admin/capabilities", async (c) => {
   );
   const data = await adminSetUserCapability(c.get("auth")!, input.userId, input.capability, input.enabled);
   return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
+app.get("/admin/location-approvals", async (c) => {
+  const search = c.req.query("search") || undefined;
+  const onlyApproved = c.req.query("approved") === "true";
+  const data = await listAdminLocationApprovals(c.get("auth")!, {
+    search,
+    onlyApproved,
+  });
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
+app.patch("/admin/location-approvals/:userId", async (c) => {
+  const input = parseOrThrow(
+    updateExactLocationApprovalSchema,
+    await c.req.json(),
+  );
+  const data = await updateAdminLocationApproval(
+    c.get("auth")!,
+    c.req.param("userId"),
+    input,
+  );
+  return c.json({ ok: true, data, meta: { locale: c.get("locale") } });
+});
+
+/**
+ * Authenticated helper for legacy web listing creation flows so exact home/business
+ * coordinates are always stored privately in RLS-locked `private_exact_locations`
+ * while the caller receives deterministic ~150m distorted public coordinates.
+ */
+app.post("/locations/register-exact", async (c) => {
+  const auth = c.get("auth");
+  assertAuthenticated(auth);
+  const input = parseOrThrow(
+    z.object({
+      entityType: z.enum(["listing", "pending_listing", "job", "employer"]),
+      entityId: z.string().trim().min(1).max(64),
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      exactAddress: z.string().trim().max(300).nullable().optional(),
+    }),
+    await c.req.json(),
+  );
+
+  // Enforce ownership or staff capability before storing/updating exact private coordinates
+  if (!auth.isAdmin && !auth.isFieldAgent && !auth.isSupportAdmin) {
+    if (input.entityType === "listing") {
+      const listing = await prisma.listing.findUnique({
+        where: { id: BigInt(input.entityId) },
+        select: { createdBy: true, owner_user_id: true },
+      });
+      const isOwner =
+        listing &&
+        (listing.owner_user_id === auth.authUserId ||
+          listing.createdBy?.toLowerCase() === auth.email.toLowerCase());
+      if (!isOwner) throw new AppError(403, "FORBIDDEN", "Not authorized for this listing.");
+    } else if (input.entityType === "pending_listing") {
+      const pending = await prisma.pending_listings.findUnique({
+        where: { id: BigInt(input.entityId) },
+        select: { createdby: true, owner_user_id: true },
+      });
+      const isOwner =
+        pending &&
+        (pending.owner_user_id === auth.authUserId ||
+          pending.createdby?.toLowerCase() === auth.email.toLowerCase());
+      if (!isOwner) throw new AppError(403, "FORBIDDEN", "Not authorized for this listing.");
+    } else if (input.entityType === "job") {
+      const job = await prisma.job.findUnique({
+        where: { id: Number(input.entityId) },
+        select: { employerId: true },
+      });
+      if (!job || job.employerId !== auth.jobUserId) {
+        throw new AppError(403, "FORBIDDEN", "Not authorized for this job.");
+      }
+    } else if (input.entityType === "employer" && Number(input.entityId) !== auth.jobUserId) {
+      throw new AppError(403, "FORBIDDEN", "Not authorized for this employer profile.");
+    }
+  }
+
+  const { publicCoords } = await upsertPrivateExactLocation(
+    input.entityType,
+    input.entityId,
+    input.latitude,
+    input.longitude,
+    input.exactAddress ?? null,
+  );
+  return c.json({
+    ok: true,
+    data: { publicCoordinates: publicCoords },
+    meta: { locale: c.get("locale") },
+  });
 });
 
 export const GET = handle(app);

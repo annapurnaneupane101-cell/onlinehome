@@ -25,7 +25,7 @@ import {
   SkeletonBox,
   useTheme,
 } from "@onlinehome/mobile-ui";
-import { useMobileApp } from "@onlinehome/mobile-features";
+import { LocationBar, useMobileApp } from "@onlinehome/mobile-features";
 import { PhotoPickerField } from "@onlinehome/mobile-features/uploads";
 import type { PreferredSlot } from "@onlinehome/schemas";
 
@@ -43,15 +43,36 @@ function getFutureDateIso(daysAhead: number): string {
 export default function ServicesTabScreen() {
   const params = useLocalSearchParams<{ categoryId?: string }>();
   const { colors, fs, lh, ico } = useTheme();
-  const { api, publicData, authMe, dict, locale, session, requireAuth, openAuthModal } =
-    useMobileApp();
+  const {
+    api,
+    publicData,
+    authMe,
+    dict,
+    locale,
+    session,
+    requireAuth,
+    openAuthModal,
+    userLocation,
+  } = useMobileApp();
   const qc = useQueryClient();
 
   const [tab, setTab] = useState<"book" | "bookings">("book");
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  const [addressEn, setAddressEn] = useState("");
+  const [addressEn, setAddressEn] = useState(userLocation?.fullAddress || "");
   const [contactName, setContactName] = useState(authMe?.fullName || "");
   const [contactPhone, setContactPhone] = useState(authMe?.phone || "");
+
+  useEffect(() => {
+    if (userLocation?.fullAddress && !addressEn.trim()) {
+      setAddressEn(userLocation.fullAddress);
+    }
+  }, [userLocation?.fullAddress, addressEn]);
+
+  useEffect(() => {
+    if (authMe?.phone && !contactPhone.trim()) {
+      setContactPhone(authMe.phone);
+    }
+  }, [authMe?.phone, contactPhone]);
   const [issueTitleEn, setIssueTitleEn] = useState("");
   const [issueDescriptionEn, setIssueDescriptionEn] = useState("");
   const [issuePhotos, setIssuePhotos] = useState<string[]>([]);
@@ -90,6 +111,8 @@ export default function ServicesTabScreen() {
       return api.maintenance.createBooking({
         categoryId: activeCategoryId,
         addressEn,
+        latitude: userLocation?.latitude ?? null,
+        longitude: userLocation?.longitude ?? null,
         contactName: contactName || authMe?.fullName || "Customer",
         contactPhone,
         issueTitleEn,
@@ -143,6 +166,9 @@ export default function ServicesTabScreen() {
         />
       }
     >
+      {/* Exact Location Bar (auto-fills Mistri Sewa dispatch address & GPS) */}
+      <LocationBar compact />
+
       {/* Segmented Switcher */}
       <View
         style={[

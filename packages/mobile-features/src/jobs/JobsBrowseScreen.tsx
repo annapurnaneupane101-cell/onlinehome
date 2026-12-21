@@ -34,7 +34,7 @@ import {
   type JobDto,
 } from "@onlinehome/schemas";
 import { useMobileApp } from "../providers/MobileAppProvider";
-import { AppSupportFooter } from "../support/AppSupportFooter";
+import { LocationBar } from "../location/LocationBar";
 import {
   getFreeEnquirySubmittedAt,
   markFreeEnquirySubmitted,
@@ -245,6 +245,8 @@ export function JobsBrowseScreen({
           { backgroundColor: colors.surface, borderBottomColor: colors.borderSubtle },
         ]}
       >
+        <LocationBar compact />
+
         {/* Prominent Job Sewa Blue Framed Search Card — ALWAYS English */}
         <View style={styles.jobHeroSearchBox}>
           <SearchBar
@@ -566,7 +568,7 @@ export function JobsBrowseScreen({
               </Card>
             ) : undefined
           }
-          ListFooterComponent={<AppSupportFooter />}
+          ListFooterComponent={<View style={{ height: 24 }} />}
           renderItem={({ item }) =>
             viewMode === "compact" ? (
               <Pressable

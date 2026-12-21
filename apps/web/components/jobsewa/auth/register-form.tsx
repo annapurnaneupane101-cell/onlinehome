@@ -77,6 +77,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(Boolean(nameParam || phoneParam));
 
   const onSubmit = async (data: any) => {
     const result = await registerUserAction(data);
@@ -100,16 +101,17 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="mx-auto w-16 h-16 relative rounded-2xl overflow-hidden shadow-md border border-blue-100 mb-4">
+          <div className="mx-auto w-16 h-16 relative rounded-2xl overflow-hidden shadow-md border border-blue-100 mb-4 bg-[#0d2d7a]">
             <Image
               src={BRAND_ASSETS.authLogo}
-              alt="Job Sewa (जब सेवा)"
+              alt="Job Sewa"
               fill
               sizes="64px"
+              priority
               className="object-cover"
             />
           </div>
-          <CardTitle className="text-2xl">Join Job Sewa • जब सेवा</CardTitle>
+          <CardTitle className="text-2xl" translate="no">Join Job Sewa • जब सेवा</CardTitle>
           <CardDescription>Create your account to get started</CardDescription>
         </CardHeader>
 
@@ -159,7 +161,43 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({
             redirectTo={redirectParam}
           />
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          {!showEmailForm ? (
+            <div className="mt-3 space-y-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowEmailForm(true)}
+                className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl text-base font-extrabold"
+              >
+                <Mail className="h-5 w-5" />
+                Continue with Email
+              </Button>
+              <div className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Already have an account?{" "}
+                  <Link
+                    href="/jobs/login"
+                    className="text-primary hover:text-primary/80 font-medium underline-offset-4 hover:underline"
+                  >
+                    Sign in here
+                  </Link>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="relative py-3">
+                <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                  <span className="w-full border-t border-gray-200" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-3 font-medium tracking-wide text-muted-foreground">
+                    or continue with email
+                  </span>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {/* Name Field */}
             <div className="space-y-2">
               <Label htmlFor="name">Full Name *</Label>
@@ -324,7 +362,7 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({
 
             <div className="text-center">
               <p className="text-sm text-muted-foreground">
-                Already have an account?
+                Already have an account?{" "}
                 <Link
                   href="/jobs/login"
                   className="text-primary hover:text-primary/80 font-medium underline-offset-4 hover:underline"
@@ -334,6 +372,8 @@ const RegistrationForm: React.FC<RegistrationFormProps> = ({
               </p>
             </div>
           </form>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

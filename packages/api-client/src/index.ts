@@ -1,4 +1,6 @@
 import type {
+  AdminApproveProviderInput,
+  AdminLiveBoardDto,
   ApiMeta,
   ApiResponse,
   ApplicantProfileDto,
@@ -8,6 +10,7 @@ import type {
   AuthMeDto,
   BookingStatus,
   CreateJobInput,
+  CreateMistriOfferInput,
   CreatePropertyInput,
   CreatePropertyRequestInput,
   CreateProviderInput,
@@ -20,18 +23,25 @@ import type {
   Locale,
   LocationDto,
   ManualPaymentProofInput,
+  MistriNearbyRequestDto,
+  NearbyMistriDto,
   NewsletterSubscribeInput,
   PaymentDto,
   PaymentInitiateResponseDto,
   PropertyDto,
   PropertyQueryInput,
   PropertyRequestDto,
+  RegisterMistriInput,
   RegisterPushTokenInput,
+  ReverseGeocodeDto,
   SelfServiceCapability,
   ServiceBookingDto,
+  ServiceBookingOfferDto,
   ServiceCategoryDto,
   ServiceProviderDto,
   UpdateJobInput,
+  UpdateMistriJobProgressInput,
+  UpdateMistriOnlineStatusInput,
   UpdateProfileInput,
   WhatsappLeadInput,
 } from "@onlinehome/schemas";
@@ -54,7 +64,12 @@ export interface ApiClientConfig {
   baseUrl: string;
   getAccessToken?: () => Promise<string | null> | string | null;
   getLocale?: () => Locale;
-  clientApp?: "web_onlinehome" | "web_jobsewa" | "mobile_onlinehome" | "mobile_jobsewa";
+  clientApp?:
+    | "web_onlinehome"
+    | "web_jobsewa"
+    | "mobile_onlinehome"
+    | "mobile_jobsewa"
+    | "mobile_mistrisewa";
 }
 
 function buildQuery(params: Record<string, unknown>): string {
@@ -119,9 +134,20 @@ export function createApiClient(config: ApiClientConfig) {
     health: () =>
       request<{ status: string; projectRef: string; timestamp: string }>("/health"),
 
+    geo: {
+      country: () =>
+        request<{
+          countryCode: string | null;
+          isNepal: boolean | null;
+          recommendedLocale: "ne" | "en" | null;
+        }>("/geo/country"),
+    },
+
     locations: {
       list: (params?: { search?: string; popular?: boolean; valleyOnly?: boolean }) =>
         request<LocationDto[]>("/locations", { query: params }),
+      reverse: (lat: number, lng: number) =>
+        request<ReverseGeocodeDto>("/locations/reverse", { query: { lat, lng } }),
     },
 
     auth: {
@@ -236,10 +262,26 @@ export function createApiClient(config: ApiClientConfig) {
 
     maintenance: {
       categories: () => request<ServiceCategoryDto[]>("/maintenance/categories"),
-      createBooking: (body: CreateServiceBookingInput) =>
-        request<ServiceBookingDto>("/maintenance/bookings", { method: "POST", body }),
+      nearbyMistris: (query?: {
+        lat?: number;
+        lng?: number;
+        categoryId?: number;
+        radiusKm?: number;
+      }) => request<NearbyMistriDto[]>("/maintenance/nearby-mistris", { query }),
+      createBooking: (body: Partial<CreateServiceBookingInput> & {
+        categoryId: number;
+        addressEn: string;
+        contactName: string;
+        contactPhone: string;
+        issueDescriptionEn: string;
+      }) => request<ServiceBookingDto>("/maintenance/bookings", { method: "POST", body }),
       myBookings: () => request<ServiceBookingDto[]>("/maintenance/bookings/mine"),
       getBooking: (id: string) => request<ServiceBookingDto>(`/maintenance/bookings/${id}`),
+      acceptOffer: (bookingId: string, offerId: string) =>
+        request<ServiceBookingDto>(`/maintenance/bookings/${bookingId}/accept-offer`, {
+          method: "POST",
+          body: { offerId },
+        }),
       cancelBooking: (id: string, reason?: string) =>
         request<ServiceBookingDto>(`/maintenance/bookings/${id}/cancel`, {
           method: "PATCH",
@@ -248,6 +290,26 @@ export function createApiClient(config: ApiClientConfig) {
       submitReview: (id: string, body: CreateServiceReviewInput) =>
         request<{ id: string; rating: number }>(`/maintenance/bookings/${id}/review`, {
           method: "POST",
+          body,
+        }),
+    },
+
+    mistri: {
+      profile: () => request<ServiceProviderDto | null>("/mistri/profile"),
+      register: (body: RegisterMistriInput) =>
+        request<ServiceProviderDto>("/mistri/register", { method: "POST", body }),
+      updateStatus: (body: UpdateMistriOnlineStatusInput) =>
+        request<ServiceProviderDto>("/mistri/status", { method: "PATCH", body }),
+      nearbyRequests: () => request<MistriNearbyRequestDto[]>("/mistri/nearby-requests"),
+      sendOffer: (bookingId: string, body: CreateMistriOfferInput) =>
+        request<ServiceBookingOfferDto>(`/mistri/requests/${bookingId}/offer`, {
+          method: "POST",
+          body,
+        }),
+      myJobs: () => request<ServiceBookingDto[]>("/mistri/jobs"),
+      updateJobProgress: (bookingId: string, body: UpdateMistriJobProgressInput) =>
+        request<ServiceBookingDto>(`/mistri/jobs/${bookingId}/progress`, {
+          method: "PATCH",
           body,
         }),
     },
@@ -319,10 +381,17 @@ export function createApiClient(config: ApiClientConfig) {
           method: "PATCH",
           body,
         }),
+      liveMaintenanceBoard: () =>
+        request<AdminLiveBoardDto>("/admin/maintenance/live-board"),
       providers: () => request<ServiceProviderDto[]>("/admin/maintenance/providers"),
       createProvider: (body: CreateProviderInput) =>
         request<ServiceProviderDto>("/admin/maintenance/providers", {
           method: "POST",
+          body,
+        }),
+      approveProvider: (providerId: string, body: AdminApproveProviderInput) =>
+        request<ServiceProviderDto>(`/admin/maintenance/providers/${providerId}/approval`, {
+          method: "PATCH",
           body,
         }),
     },

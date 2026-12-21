@@ -54,7 +54,16 @@ const POPULAR_AREAS = [
 export default function AddPropertyScreen() {
   const router = useRouter();
   const { colors, fs, lh, ico } = useTheme();
-  const { api, authMe, dict, locale, openAuthModal } = useMobileApp();
+  const {
+    api,
+    authMe,
+    dict,
+    locale,
+    openAuthModal,
+    userLocation,
+    detectingLocation,
+    requestExactLocation,
+  } = useMobileApp();
   const isNe = locale === "ne";
 
   const [action, setAction] = useState<"Rent" | "Sell">("Rent");
@@ -64,6 +73,16 @@ export default function AddPropertyScreen() {
   const [phone, setPhone] = useState(authMe?.phone || "");
   const [address, setAddress] = useState("");
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
+  const pendingGpsPinRef = useRef(false);
+
+  useEffect(() => {
+    if (!pendingGpsPinRef.current || !userLocation) return;
+    pendingGpsPinRef.current = false;
+    setCoordinates({ lat: userLocation.latitude, lng: userLocation.longitude });
+    if (!address.trim()) {
+      setAddress(userLocation.fullAddress || userLocation.areaName);
+    }
+  }, [userLocation, address]);
   const [facilities, setFacilities] = useState<string[]>([]);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [showCustomCopy, setShowCustomCopy] = useState(false);
@@ -279,13 +298,13 @@ export default function AddPropertyScreen() {
                 }}
               >
                 {isNe
-                  ? "Google, Facebook वा Email बाट साइन-इन गरी यो पोस्ट व्यवस्थापन गर्नुहोस्।"
-                  : "Sign in with Google, Facebook, or Email to link & manage this listing anytime."}
+                  ? "Google वा Email बाट साइन-इन गरी यो पोस्ट व्यवस्थापन गर्नुहोस्।"
+                  : "Sign in with Google or Email to link & manage this listing anytime."}
               </Text>
               <Button
                 title={
                   isNe
-                    ? "Google / Facebook / Email बाट जोड्नुहोस्"
+                    ? "Google / Email बाट जोड्नुहोस्"
                     : "Sign In to Link Listing"
                 }
                 icon="log-in-outline"
@@ -515,7 +534,7 @@ export default function AddPropertyScreen() {
         </Text>
       </Card>
 
-      {/* STEP 3: APPROXIMATE LOCATION (OPTIONAL) */}
+      {/* STEP 3: EXACT HOUSE LOCATION PIN (FREE GPS / AREA) */}
       <Card style={styles.sectionCard}>
         <View style={styles.stepHeader}>
           <View style={[styles.stepNum, { backgroundColor: colors.primary }]}>
@@ -523,13 +542,41 @@ export default function AddPropertyScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.stepTitle, { color: colors.text, fontSize: fs(17) }]}>
-              {isNe ? "अनुमानित स्थान (ऐच्छिक)" : "Approximate Location (Optional)"}
+              {isNe ? "घरको सही लोकेसन पिन गर्नुहोस्" : "Pin Exact Property Location"}
             </Text>
             <Text style={{ color: colors.textMuted, fontSize: fs(13), fontWeight: "600" }}>
-              {isNe ? "टोल/क्षेत्र लेख्नुहोस् वा तलबाट छान्नुहोस्" : "Type area or tap a neighborhood"}
+              {isNe
+                ? "गोप्य रूपमा सही लोकेसन सेभ हुन्छ; सार्वजनिक नक्सामा ~१५० मि. फरक देखाइन्छ"
+                : "Exact pin is stored privately; publicly offset (~150m) for your privacy"}
             </Text>
           </View>
         </View>
+
+        <Button
+          title={
+            detectingLocation
+              ? dict.location.detecting
+              : dict.location.useCurrentGpsPin
+          }
+          icon="locate"
+          variant="outline"
+          size="sm"
+          loading={detectingLocation}
+          onPress={async () => {
+            pendingGpsPinRef.current = true;
+            const ok = await requestExactLocation();
+            if (!ok) {
+              pendingGpsPinRef.current = false;
+            }
+          }}
+        />
+
+        {coordinates ? (
+          <Text style={{ color: "#047857", fontSize: fs(12.5), fontWeight: "800" }}>
+            ✓ {isNe ? "ठ्याक्कै पिन सेभ गर्न तयार:" : "Exact pin captured:"}{" "}
+            {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
+          </Text>
+        ) : null}
 
         <Field
           icon="location-outline"
@@ -564,8 +611,8 @@ export default function AddPropertyScreen() {
             }}
           >
             {isNe
-              ? "जानिबुझी अनुमानित क्षेत्र (~४५० मी.) मात्र देखाइन्छ ताकि घरधनीको गोपनीयता सुरक्षित रहोस्।"
-              : "We purposefully show only an approximate ~450m area on maps to protect owner privacy."}
+              ? "गोपनीयता सुरक्षा: तपाईंको सही लोकेसन सुरक्षित डाटाबेसमा गोप्य राखिन्छ र सार्वजनिक नक्सामा करिब १५० मिटर फरक पारिएर देखाइन्छ।"
+              : "Privacy Protection: Your exact pin is kept private in our database and intentionally offset (~150m) on public maps."}
           </Text>
         </View>
       </Card>

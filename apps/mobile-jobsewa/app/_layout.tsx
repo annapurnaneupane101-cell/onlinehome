@@ -113,6 +113,7 @@ export default function JobSewaRootLayout() {
             appId="jobsewa_mobile"
             scheme="jobsewa"
             theme={jobsewaTheme}
+            locationMode="coarse"
             whatsappBottomOffset={whatsappBottomOffset}
             onNotificationJobTap={(jobId) => router.push(`/job/${jobId}`)}
             apiBaseUrl={

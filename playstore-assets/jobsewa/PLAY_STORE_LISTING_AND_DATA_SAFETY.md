@@ -65,7 +65,7 @@ FOR JOB SEEKERS:
 • Filter jobs by city, category, experience level, job type, and NPR salary range
 • Save your seeker profile and upload your PDF or photo CV once for fast 1-tap applications
 • Bookmark jobs, track application stages (Applied, Shortlisted, Interview, Hired) in real time, and withdraw anytime
-• Sign in effortlessly with Google, Facebook, or Email & Password
+• Sign in effortlessly with Google or Email & Password
 • Switch seamlessly between English and Nepali (नेपाली) with adjustable display text size (A- / A / A+)
 • Direct WhatsApp & phone support from our Kalanki, Kathmandu office plus optional practical training & interview preparation
 • Privacy-first: your phone number and email are never exposed publicly on job listings

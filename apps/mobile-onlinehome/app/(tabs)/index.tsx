@@ -1,6 +1,7 @@
 import React from "react";
 import {
   FlatList,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,29 +19,32 @@ import {
   Card,
   ErrorState,
   getCategoryIcon,
-  JobCardSkeleton,
   PropertyCardSkeleton,
   SectionHeader,
   SkeletonBox,
   TypewriterPlaceholder,
   useTheme,
 } from "@onlinehome/mobile-ui";
-import { AppSupportFooter, StickyPostDock, useMobileApp } from "@onlinehome/mobile-features";
+import {
+  LocationBar,
+  StickyPostDock,
+  useMobileApp,
+} from "@onlinehome/mobile-features";
 
 const HERO_SEARCH_WORDS_EN = [
   "Kalanki, Kathmandu",
   "2BHK Flat for Rent",
   "House in Lalitpur",
-  "Plumber & Electrician",
-  "Jobs in Nepal",
+  "Mistri Sewa Plumber",
+  "Land & Shutter for Sale",
 ] as const;
 
 const HERO_SEARCH_WORDS_NE = [
   "कलंकी, काठमाडौं",
   "२ कोठा फ्ल्याट भाडा",
   "ललितपुरमा घर",
-  "प्लम्बर / बिजुली मर्मत",
-  "नेपालमा रोजगारी",
+  "मिस्त्री सेवा प्लम्बर",
+  "जग्गा र सटर बिक्री",
 ] as const;
 
 export default function OnlineHomeHubScreen() {
@@ -58,27 +62,14 @@ export default function OnlineHomeHubScreen() {
     queryFn: () => publicData.listServiceCategories(),
   });
 
-  const featuredJobs = useQuery({
-    queryKey: ["home-jobs", locale],
-    queryFn: () => publicData.listJobs({ limit: 5 }),
-  });
-
-  const isRefreshing =
-    featuredProps.isRefetching ||
-    categoriesQuery.isRefetching ||
-    featuredJobs.isRefetching;
+  const isRefreshing = featuredProps.isRefetching || categoriesQuery.isRefetching;
 
   const handleRefresh = () => {
-    void Promise.all([
-      featuredProps.refetch(),
-      categoriesQuery.refetch(),
-      featuredJobs.refetch(),
-    ]);
+    void Promise.all([featuredProps.refetch(), categoriesQuery.refetch()]);
   };
 
   const propItems = featuredProps.data?.data ?? [];
   const categoryItems = categoriesQuery.data?.data ?? [];
-  const jobItems = featuredJobs.data?.data ?? [];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -94,6 +85,9 @@ export default function OnlineHomeHubScreen() {
           />
         }
       >
+      {/* Exact Location Bar */}
+      <LocationBar />
+
       {/* Hero Discovery Banner */}
       <View style={styles.hero}>
         <View style={styles.heroBadge}>
@@ -240,7 +234,7 @@ export default function OnlineHomeHubScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => router.push("/(tabs)/jobs")}
+          onPress={() => router.push("/property/add")}
           style={({ pressed }) => [
             styles.quickTile,
             { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
@@ -248,7 +242,7 @@ export default function OnlineHomeHubScreen() {
           ]}
         >
           <View style={[styles.quickIconCircle, { backgroundColor: "#fef3c7" }]}>
-            <Ionicons name="briefcase" size={ico(26)} color="#b45309" />
+            <Ionicons name="add-circle" size={ico(26)} color="#b45309" />
           </View>
           <Text
             style={[
@@ -257,7 +251,7 @@ export default function OnlineHomeHubScreen() {
             ]}
             numberOfLines={2}
           >
-            {dict.nav.jobs}
+            {locale === "ne" ? "प्रोपर्टी पोस्ट" : "Post Free"}
           </Text>
           <Text
             style={[
@@ -266,7 +260,7 @@ export default function OnlineHomeHubScreen() {
             ]}
             numberOfLines={2}
           >
-            {locale === "ne" ? "निःशुल्क आवेदन" : "Job Sewa Free Apply"}
+            {locale === "ne" ? "निःशुल्क बिक्री / भाडा" : "Sell / Rent Free"}
           </Text>
         </Pressable>
       </View>
@@ -560,105 +554,80 @@ export default function OnlineHomeHubScreen() {
         </ScrollView>
       ) : null}
 
-      {/* Latest Verified Jobs */}
-      <SectionHeader
-        title={dict.jobs.title}
-        icon="briefcase"
-        subtitle={dict.jobs.kalankiGuarantee}
-        right={
-          <Pressable
-            onPress={() => router.push("/(tabs)/jobs")}
-            style={styles.seeAllBtn}
-          >
-            <Text style={{ color: colors.primary, fontWeight: "800", fontSize: fs(14) }}>
-              {locale === "ne" ? "सबै" : "See all"}
-            </Text>
-            <Ionicons name="chevron-forward" size={ico(16)} color={colors.primary} />
-          </Pressable>
+      {/* Companion App Banner — Standalone Job Sewa App */}
+      <Pressable
+        onPress={() =>
+          void Linking.openURL(
+            "https://play.google.com/store/apps/details?id=org.jobsewa.app",
+          ).catch(() => Linking.openURL("https://jobsewa.org"))
         }
-      />
-
-      {featuredJobs.isLoading ? (
-        <>
-          <JobCardSkeleton />
-          <JobCardSkeleton />
-        </>
-      ) : featuredJobs.isError ? (
-        <ErrorState
-          title={locale === "ne" ? "रोजगारी लोड हुन सकेन" : "Couldn't load jobs"}
-          message={
-            featuredJobs.error instanceof Error
-              ? featuredJobs.error.message
-              : dict.errors.INTERNAL_ERROR
-          }
-          retryLabel={dict.common.retry}
-          onRetry={() => void featuredJobs.refetch()}
-        />
-      ) : (
-        jobItems.map((job) => {
-          const initials = job.companyName
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((p) => p[0]?.toUpperCase() || "")
-            .join("");
-          return (
-            <Pressable
-              key={job.id}
-              onPress={() => router.push(`/job/${job.id}`)}
-              style={({ pressed }) => [
-                { marginBottom: 11 },
-                pressed && { opacity: 0.92 },
-              ]}
+        style={({ pressed }) => [
+          { marginTop: 18, marginBottom: 8 },
+          pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
+        ]}
+      >
+        <View
+          style={{
+            borderRadius: 20,
+            backgroundColor: "#0d3056",
+            padding: 16,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 14,
+            borderWidth: 1,
+            borderColor: "#1e4b7a",
+          }}
+        >
+          <View
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 14,
+              backgroundColor: "rgba(251, 191, 36, 0.18)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="briefcase" size={ico(24)} color="#fcd34d" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: "#fcd34d", fontSize: fs(11.5), fontWeight: "900" }}>
+              {locale === "ne" ? "सहयोगी एप · JOB SEWA" : "COMPANION APP · JOB SEWA"}
+            </Text>
+            <Text
+              style={{
+                color: "#ffffff",
+                fontSize: fs(16),
+                fontWeight: "900",
+                marginTop: 2,
+              }}
             >
-              <Card>
-                <View style={styles.jobRow}>
-                  <View style={styles.jobAvatar}>
-                    <Text style={styles.jobAvatarText}>{initials || "JS"}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.cardTitle,
-                        { color: colors.text, fontSize: fs(16.5), lineHeight: lh(16.5, 1.25) },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {job.title}
-                    </Text>
-                    <View style={styles.locRow}>
-                      <Ionicons name="business-outline" size={ico(14)} color={colors.textMuted} />
-                      <Text
-                        style={{ color: colors.textMuted, fontSize: fs(13.5), flex: 1 }}
-                        numberOfLines={1}
-                      >
-                        {job.companyName} · {job.location}
-                      </Text>
-                    </View>
-                    <View style={styles.jobMetaBottom}>
-                      <Badge label={job.workType} tone="primary" />
-                      <Text style={{ color: colors.primary, fontSize: fs(14), fontWeight: "900" }}>
-                        {formatNpr(job.minSalary ?? job.maxSalary, locale)}
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={ico(20)} color="#94a3b8" />
-                </View>
-              </Card>
-            </Pressable>
-          );
-        })
-      )}
+              {locale === "ne"
+                ? "नेपालमा रोजगारी खोज्दै हुनुहुन्छ?"
+                : "Looking for Verified Jobs in Nepal?"}
+            </Text>
+            <Text
+              style={{
+                color: "#cbd5e1",
+                fontSize: fs(12.5),
+                fontWeight: "600",
+                marginTop: 2,
+              }}
+            >
+              {locale === "ne"
+                ? "हाम्रो छुट्टै Job Sewa एप खोल्नुहोस् →"
+                : "Open our dedicated Job Sewa app →"}
+            </Text>
+          </View>
+          <Ionicons name="open-outline" size={ico(20)} color="#fcd34d" />
+        </View>
+      </Pressable>
 
-      <AppSupportFooter />
       </ScrollView>
 
       <StickyPostDock
-        mode="both"
+        mode="property"
         onPostProperty={() => router.push("/property/add")}
-        onPostJobs={() =>
-          router.push({ pathname: "/(tabs)/jobs", params: { tab: "employer" } })
-        }
       />
     </View>
   );

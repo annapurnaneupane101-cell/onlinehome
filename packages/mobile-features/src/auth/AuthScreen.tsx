@@ -18,17 +18,25 @@ import {
   SocialAuthButton,
   useTheme,
 } from "@onlinehome/mobile-ui";
+import { isValidContactPhone, normalizeContactPhone } from "@onlinehome/schemas";
 import { useMobileApp } from "../providers/MobileAppProvider";
 
 /**
- * Shared Email + Google + Facebook Auth screen (ZERO phone/SMS authentication).
- * Automatically themed for OnlineHome or JobSewa with large crisp OAuth brand icons.
+ * Facebook Login stays hidden until Meta Business Verification is completed.
+ * Flip EXPO_PUBLIC_ENABLE_FACEBOOK_AUTH=true to re-enable without code changes.
+ */
+const ENABLE_FACEBOOK_AUTH = process.env.EXPO_PUBLIC_ENABLE_FACEBOOK_AUTH === "true";
+
+/**
+ * Clean 2-button Auth screen: Hero Google Sign-In + collapsible Email & Password.
+ * Strictly zero SMS/OTP authentication.
  */
 export function AuthScreen({ onSuccess }: { onSuccess?: () => void }) {
   const { colors, brandTitle, fs, lh, ico } = useTheme();
   const { dict, locale, setLocale, signInWithEmail, signUpWithEmail, signInWithOAuth } =
     useMobileApp();
 
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -46,17 +54,28 @@ export function AuthScreen({ onSuccess }: { onSuccess?: () => void }) {
       Alert.alert("Validation", "Please enter your email and password.");
       return;
     }
+    if (mode === "signup") {
+      if (fullName.trim().length < 2) {
+        Alert.alert("Validation", "Please enter your full name.");
+        return;
+      }
+      if (!isValidContactPhone(contactPhone)) {
+        Alert.alert("Validation", dict.auth.phoneInvalid);
+        return;
+      }
+    }
+
     setLoadingProvider("email");
     try {
       if (mode === "login") {
         await signInWithEmail(email, password);
       } else {
-        if (fullName.trim().length < 2) {
-          Alert.alert("Validation", "Please enter your full name.");
-          setLoadingProvider(null);
-          return;
-        }
-        await signUpWithEmail(email, password, fullName, contactPhone);
+        await signUpWithEmail(
+          email,
+          password,
+          fullName,
+          normalizeContactPhone(contactPhone),
+        );
       }
       onSuccess?.();
     } catch (err) {
@@ -108,7 +127,7 @@ export function AuthScreen({ onSuccess }: { onSuccess?: () => void }) {
             { color: colors.text, fontSize: fs(26), lineHeight: lh(26, 1.25) },
           ]}
         >
-          {mode === "login" ? dict.auth.welcomeBack : dict.auth.createAccount}
+          {showEmailForm && mode === "signup" ? dict.auth.createAccount : dict.auth.welcomeBack}
         </Text>
         <Text
           style={[
@@ -120,7 +139,7 @@ export function AuthScreen({ onSuccess }: { onSuccess?: () => void }) {
         </Text>
 
         <Card style={styles.card}>
-          {/* Unmistakable Large Google & Facebook Brand Buttons */}
+          {/* Hero 1-Tap Google Sign-In */}
           <SocialAuthButton
             provider="google"
             title={dict.auth.continueGoogle}
@@ -128,92 +147,137 @@ export function AuthScreen({ onSuccess }: { onSuccess?: () => void }) {
             disabled={submitting}
             onPress={() => void handleOAuth("google")}
           />
-          <SocialAuthButton
-            provider="facebook"
-            title={dict.auth.continueFacebook}
-            loading={loadingProvider === "facebook"}
-            disabled={submitting}
-            onPress={() => void handleOAuth("facebook")}
-          />
 
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[styles.divider, { color: colors.textMuted, fontSize: fs(13) }]}>
-              {dict.auth.orEmail}
-            </Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
-          {mode === "signup" && (
-            <Field
-              label={dict.auth.fullName}
-              icon="person-outline"
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Aarav Sharma"
+          {ENABLE_FACEBOOK_AUTH ? (
+            <SocialAuthButton
+              provider="facebook"
+              title={dict.auth.continueFacebook}
+              loading={loadingProvider === "facebook"}
+              disabled={submitting}
+              onPress={() => void handleOAuth("facebook")}
             />
-          )}
+          ) : null}
 
-          <Field
-            label={dict.auth.email}
-            icon="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="you@example.com"
-          />
+          {!showEmailForm ? (
+            <Button
+              title={dict.auth.continueEmail}
+              icon="mail-outline"
+              variant="outline"
+              disabled={submitting}
+              onPress={() => setShowEmailForm(true)}
+            />
+          ) : (
+            <>
+              <View style={styles.dividerRow}>
+                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                <Text style={[styles.divider, { color: colors.textMuted, fontSize: fs(13) }]}>
+                  {dict.auth.orEmail}
+                </Text>
+                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+              </View>
 
-          <Field
-            label={dict.auth.password}
-            icon="lock-closed-outline"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            placeholder="••••••••"
-            rightElement={
-              <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
-                <Ionicons
-                  name={showPassword ? "eye-off-outline" : "eye-outline"}
-                  size={ico(20)}
-                  color={colors.textMuted}
+              <View
+                style={[
+                  styles.modeSwitch,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                ]}
+              >
+                <Pressable
+                  onPress={() => setMode("login")}
+                  style={[
+                    styles.modeTab,
+                    mode === "login" && { backgroundColor: colors.surface },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: fs(14),
+                      fontWeight: "800",
+                      color: mode === "login" ? colors.primary : colors.textMuted,
+                    }}
+                  >
+                    {dict.nav.login}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setMode("signup")}
+                  style={[
+                    styles.modeTab,
+                    mode === "signup" && { backgroundColor: colors.surface },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: fs(14),
+                      fontWeight: "800",
+                      color: mode === "signup" ? colors.primary : colors.textMuted,
+                    }}
+                  >
+                    {dict.nav.signup}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {mode === "signup" && (
+                <Field
+                  label={dict.auth.fullName}
+                  icon="person-outline"
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Aarav Sharma"
                 />
-              </Pressable>
-            }
-          />
+              )}
 
-          {mode === "signup" && (
-            <Field
-              label={dict.auth.contactPhoneOptional}
-              icon="call-outline"
-              value={contactPhone}
-              onChangeText={setContactPhone}
-              keyboardType="phone-pad"
-              placeholder="98XXXXXXXX (optional)"
-            />
+              <Field
+                label={dict.auth.email}
+                icon="mail-outline"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="you@example.com"
+              />
+
+              <Field
+                label={dict.auth.password}
+                icon="lock-closed-outline"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                placeholder="••••••••"
+                rightElement={
+                  <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={ico(20)}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+                }
+              />
+
+              {mode === "signup" && (
+                <Field
+                  label={dict.auth.contactPhoneRequired}
+                  icon="call-outline"
+                  value={contactPhone}
+                  onChangeText={setContactPhone}
+                  keyboardType="phone-pad"
+                  placeholder={dict.auth.phonePlaceholder}
+                />
+              )}
+
+              <Button
+                title={mode === "login" ? dict.auth.signIn : dict.auth.signUp}
+                icon={mode === "login" ? "log-in-outline" : "person-add-outline"}
+                loading={loadingProvider === "email"}
+                disabled={submitting}
+                onPress={() => void handleEmailSubmit()}
+                style={{ marginTop: 6 }}
+              />
+            </>
           )}
-
-          <Button
-            title={mode === "login" ? dict.auth.signIn : dict.auth.signUp}
-            icon={mode === "login" ? "log-in-outline" : "person-add-outline"}
-            loading={loadingProvider === "email"}
-            disabled={submitting}
-            onPress={() => void handleEmailSubmit()}
-            style={{ marginTop: 6 }}
-          />
         </Card>
-
-        <Button
-          title={
-            mode === "login"
-              ? `${dict.auth.noAccount} ${dict.auth.signUp}`
-              : `${dict.auth.hasAccount} ${dict.auth.signIn}`
-          }
-          variant="outline"
-          icon={mode === "login" ? "person-add-outline" : "log-in-outline"}
-          onPress={() => setMode(mode === "login" ? "signup" : "login")}
-          style={{ marginTop: 14 }}
-        />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -240,13 +304,27 @@ const styles = StyleSheet.create({
   brand: { fontWeight: "900", letterSpacing: -0.3 },
   title: { fontWeight: "900", letterSpacing: -0.4 },
   subtitle: { marginTop: 6, marginBottom: 18 },
-  card: { gap: 10 },
+  card: { gap: 12 },
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginVertical: 8,
+    marginVertical: 4,
   },
   dividerLine: { flex: 1, height: 1 },
   divider: { fontWeight: "700" },
+  modeSwitch: {
+    flexDirection: "row",
+    borderRadius: 14,
+    padding: 4,
+    borderWidth: 1,
+    gap: 4,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

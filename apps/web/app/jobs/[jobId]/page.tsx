@@ -12,6 +12,7 @@ import {
 
 import { getJobById } from "@/actions/jobs";
 import { JobReaderView } from "@/components/jobsewa/jobs/job-reader-view";
+import { JobLocationPrivacyCard } from "@/components/jobsewa/jobs/job-location-privacy-card";
 import { getCurrentUser } from "@/actions/auth";
 import { prisma } from "@/lib/jobsewa/prisma";
 import { ApplyJobModal } from "@/components/jobsewa/jobs/apply-job-modal";
@@ -111,21 +112,25 @@ const JobsDetailedPage = async ({ params }: EditJobPageProps) => {
   const displayTitle = localizeJobTitle(job.title, job.titleNe, locale);
   const displayLocation = localizeJobLocation(job.location, job.locationNe, locale);
 
-  const [existingApp, savedRecord, applicantProfile] = user
-    ? await Promise.all([
-        prisma.jobApplication
+  const [existingApp, savedRecord, applicantProfile, jobGeoRow] = await Promise.all([
+    user
+      ? prisma.jobApplication
           .findFirst({
             where: { jobId, applicantId: user.id },
             select: { id: true },
           })
-          .catch(() => null),
-        prisma.savedJob
+          .catch(() => null)
+      : Promise.resolve(null),
+    user
+      ? prisma.savedJob
           .findUnique({
             where: { userId_jobId: { userId: user.id, jobId } },
             select: { id: true },
           })
-          .catch(() => null),
-        prisma.applicant
+          .catch(() => null)
+      : Promise.resolve(null),
+    user
+      ? prisma.applicant
           .findUnique({
             where: { id: user.id },
             select: {
@@ -136,9 +141,21 @@ const JobsDetailedPage = async ({ params }: EditJobPageProps) => {
               resumeName: true,
             },
           })
-          .catch(() => null),
-      ])
-    : [null, null, null];
+          .catch(() => null)
+      : Promise.resolve(null),
+    prisma.job
+      .findUnique({
+        where: { id: jobId },
+        select: { publicLatitude: true, publicLongitude: true },
+      })
+      .catch(() => null),
+  ]);
+
+  const initialJobCoords =
+    typeof jobGeoRow?.publicLatitude === "number" &&
+    typeof jobGeoRow?.publicLongitude === "number"
+      ? { lat: jobGeoRow.publicLatitude, lng: jobGeoRow.publicLongitude }
+      : null;
 
   const hasApplied = Boolean(existingApp);
   const isSaved = Boolean(savedRecord);
@@ -377,6 +394,15 @@ const JobsDetailedPage = async ({ params }: EditJobPageProps) => {
 
       {/* Main Reader Grid with Ukaalo [+][↺][-] & Wikipedia Text Size Controls */}
       <JobReaderView job={job} />
+
+      {/* Privacy-Protected Business Location Map (~150m Offset / Exact When Approved) */}
+      <JobLocationPrivacyCard
+        jobId={job.id}
+        jobTitle={displayTitle}
+        companyName={job.companyName || "Verified Employer"}
+        locationLabel={displayLocation}
+        initialCoordinates={initialJobCoords}
+      />
     </div>
   );
 };

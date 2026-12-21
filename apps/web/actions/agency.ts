@@ -398,6 +398,9 @@ export async function submitEmployerOnboardingJobAction(input: {
   minSalary?: string;
   maxSalary?: string;
   location?: string;
+  exactAddress?: string;
+  exactLat?: number | null;
+  exactLng?: number | null;
   jobType?: string;
   description?: string;
 }) {
@@ -535,6 +538,15 @@ export async function submitEmployerOnboardingJobAction(input: {
     formData.set("openings", input.openings || "1");
     if (input.minSalary) formData.set("minSalary", input.minSalary);
     if (input.maxSalary) formData.set("maxSalary", input.maxSalary);
+    if (typeof input.exactLat === "number" && Number.isFinite(input.exactLat)) {
+      formData.set("exactLat", String(input.exactLat));
+    }
+    if (typeof input.exactLng === "number" && Number.isFinite(input.exactLng)) {
+      formData.set("exactLng", String(input.exactLng));
+    }
+    if (input.exactAddress) {
+      formData.set("exactAddress", input.exactAddress);
+    }
     formData.set("contactNumber", phoneNumber);
 
     const jobRes = await saveJobVacancyAction(formData, employerUserId);

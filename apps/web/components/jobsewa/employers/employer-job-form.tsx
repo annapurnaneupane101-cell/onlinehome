@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Card, CardContent } from "@/components/jobsewa/ui/card";
+import { FreeOsmLocationPicker } from "@/components/FreeOsmLocationPicker";
 import { Input } from "@/components/jobsewa/ui/input";
 import { Label } from "@/components/jobsewa/ui/label";
 import {
@@ -55,6 +57,8 @@ export const JobForm = ({
     register,
     control,
     handleSubmit,
+    setValue,
+    getValues,
     formState: { errors, isDirty, isSubmitting },
   } = useForm({
     resolver: zodResolver(jobSchema),
@@ -89,16 +93,30 @@ export const JobForm = ({
   });
 
   const router = useRouter();
+  const [businessCoords, setBusinessCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
 
   const handleFormSubmit = async (data: JobFormData) => {
     try {
+      const payload = {
+        ...data,
+        ...(businessCoords
+          ? {
+              exactLat: businessCoords.lat,
+              exactLng: businessCoords.lng,
+              exactAddress: data.location || "",
+            }
+          : {}),
+      };
       let response;
       if (isEditMode && initialData) {
         // --- UPDATE FLOW ---
-        response = await updateJobAction(initialData.id, data);
+        response = await updateJobAction(initialData.id, payload);
       } else {
         // --- CREATE FLOW ---
-        response = await createJobAction(data);
+        response = await createJobAction(payload);
       }
       // const response = await createJobAction(data);
       if (response.status === "SUCCESS") {
@@ -297,6 +315,21 @@ export const JobForm = ({
               )}
             </div>
           </div>
+
+          {/* Free OSM Business Location Pin Picker */}
+          <FreeOsmLocationPicker
+            value={businessCoords}
+            onChange={(picked) => {
+              setBusinessCoords({ lat: picked.lat, lng: picked.lng });
+              const currentLoc = getValues("location");
+              if (picked.address && (!currentLoc || !String(currentLoc).trim())) {
+                setValue("location", picked.address, { shouldDirty: true });
+              }
+            }}
+            title="Pin Exact Business / Workplace Location (100% Free Map)"
+            subtitle="Exact business pin is kept private; shown with ~150m privacy offset publicly."
+            heightClass="h-[240px]"
+          />
 
           {/* Salary Information */}
           <div className="grid gap-6 md:grid-cols-4">

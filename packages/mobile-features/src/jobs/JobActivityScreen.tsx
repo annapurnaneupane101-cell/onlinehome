@@ -1,8 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { buildPlatformWhatsAppUrl, PLATFORM_SUPPORT_CONFIG } from "@onlinehome/schemas";
+import {
+  buildPlatformWhatsAppUrl,
+  NEPAL_QUICK_AREAS,
+  PLATFORM_SUPPORT_CONFIG,
+} from "@onlinehome/schemas";
 import {
   Badge,
   Button,
@@ -24,7 +28,17 @@ export function JobActivityScreen({
   onSelectJob: (jobId: number) => void;
 }) {
   const { colors, fs, lh, ico } = useTheme();
-  const { api, authMe, dict, locale, session, refreshMe } = useMobileApp();
+  const {
+    api,
+    authMe,
+    dict,
+    locale,
+    session,
+    refreshMe,
+    userLocation,
+    detectingLocation,
+    requestExactLocation,
+  } = useMobileApp();
   const qc = useQueryClient();
 
   const [tab, setTab] = useState<"applied" | "saved" | "employer">(initialTab);
@@ -33,7 +47,28 @@ export function JobActivityScreen({
   const [title, setTitle] = useState("");
   const [companyName, setCompanyName] = useState(authMe?.fullName || "");
   const [location, setLocation] = useState("Kathmandu, Nepal");
+  const [businessCoords, setBusinessCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(
+    userLocation
+      ? { lat: userLocation.latitude, lng: userLocation.longitude }
+      : null,
+  );
   const [description, setDescription] = useState("");
+  const pendingGpsPinRef = useRef(false);
+
+  useEffect(() => {
+    if (!pendingGpsPinRef.current || !userLocation) return;
+    pendingGpsPinRef.current = false;
+    setBusinessCoords({
+      lat: userLocation.latitude,
+      lng: userLocation.longitude,
+    });
+    if (!location.trim() || location === "Kathmandu, Nepal") {
+      setLocation(userLocation.fullAddress || userLocation.areaName);
+    }
+  }, [userLocation, location]);
 
   const appliedQuery = useQuery({
     queryKey: ["jobs-applied", locale],
@@ -69,6 +104,8 @@ export function JobActivityScreen({
         title,
         companyName,
         location,
+        exactAddress: location,
+        coordinates: businessCoords,
         description,
         salaryCurrency: "NPR",
         salaryPeriod: "monthly",
@@ -243,6 +280,45 @@ export function JobActivityScreen({
               onChangeText={setLocation}
               placeholder="e.g. Kalanki, Kathmandu"
             />
+            <View style={{ marginBottom: 12, gap: 8 }}>
+              <Button
+                title={
+                  detectingLocation
+                    ? dict.location.detecting
+                    : dict.location.useCurrentGpsPin
+                }
+                icon="locate"
+                variant="outline"
+                size="sm"
+                loading={detectingLocation}
+                onPress={async () => {
+                  pendingGpsPinRef.current = true;
+                  const ok = await requestExactLocation();
+                  if (!ok) {
+                    pendingGpsPinRef.current = false;
+                  }
+                }}
+              />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {NEPAL_QUICK_AREAS.slice(0, 8).map((area) => (
+                  <Chip
+                    key={area.labelEn}
+                    label={locale === "ne" ? area.labelNe : area.labelEn}
+                    active={location === area.labelEn}
+                    onPress={() => {
+                      setLocation(area.labelEn);
+                      setBusinessCoords({ lat: area.latitude, lng: area.longitude });
+                    }}
+                  />
+                ))}
+              </ScrollView>
+              {businessCoords ? (
+                <Text style={{ color: "#047857", fontSize: fs(12), fontWeight: "700" }}>
+                  ✓ Exact business pin ready ({businessCoords.lat.toFixed(4)},{" "}
+                  {businessCoords.lng.toFixed(4)}) · Stored privately, ~150m offset publicly
+                </Text>
+              ) : null}
+            </View>
             <Field
               label="Description (min 20 chars) *"
               icon="document-text-outline"

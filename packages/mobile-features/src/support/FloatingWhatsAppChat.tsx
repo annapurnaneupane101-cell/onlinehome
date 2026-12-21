@@ -32,6 +32,7 @@ export function FloatingWhatsAppChat({
   const insets = useSafeAreaInsets();
   const { appId, api, authMe, dict, locale } = useMobileApp();
   const isJobSewa = appId === "jobsewa_mobile";
+  const isMistriSewa = appId === "mistrisewa_mobile";
 
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
@@ -160,11 +161,17 @@ export function FloatingWhatsAppChat({
     };
   }, [authMe?.fullName, authMe?.phone, open]);
 
-  const brandGreeting = isJobSewa ? "Hello Job Sewa," : "Hello OnlineHome,";
+  const brandGreeting = isJobSewa
+    ? "Hello Job Sewa,"
+    : isMistriSewa
+      ? "Namaste Mistri Sewa,"
+      : "Hello OnlineHome,";
   const directWaUrl = buildPlatformWhatsAppUrl(
     isJobSewa
       ? "Hello Job Sewa, I have a query"
-      : "Hello OnlineHome, I have a query",
+      : isMistriSewa
+        ? "Namaste Mistri Sewa, I need help"
+        : "Hello OnlineHome, I have a query",
   );
 
   const openExternal = async (url: string) => {
@@ -218,7 +225,11 @@ export function FloatingWhatsAppChat({
           name: cleanName,
           phoneNumber: cleanPhone,
           message: cleanMessage,
-          source: isJobSewa ? "jobsewa_mobile_chat_now" : "onlinehome_mobile_chat_now",
+          source: isJobSewa
+            ? "jobsewa_mobile_chat_now"
+            : isMistriSewa
+              ? "mistrisewa_mobile_chat_now"
+              : "onlinehome_mobile_chat_now",
         })
         .catch(() => null);
       setMessageInput("");
@@ -345,7 +356,13 @@ export function FloatingWhatsAppChat({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.headerTitle} numberOfLines={1}>
-                    {isJobSewa ? dict.support.jobsewaDesk : dict.support.onlinehomeDesk}
+                    {isJobSewa
+                      ? dict.support.jobsewaDesk
+                      : isMistriSewa
+                        ? locale === "ne"
+                          ? "मिस्त्री सेवा सहायता डेस्क"
+                          : "Mistri Sewa Support Desk"
+                        : dict.support.onlinehomeDesk}
                   </Text>
                   <Text style={styles.headerSub} numberOfLines={1}>
                     ● {dict.support.whatsappSupport} ({PLATFORM_SUPPORT_CONFIG.primaryPhone})
@@ -387,7 +404,13 @@ export function FloatingWhatsAppChat({
               {/* Office Welcome + Map Navigation Card */}
               <View style={styles.welcomeCard}>
                 <Text style={styles.welcomeText}>
-                  {isJobSewa ? dict.support.welcomeJobSewa : dict.support.welcomeOnlineHome}
+                  {isJobSewa
+                    ? dict.support.welcomeJobSewa
+                    : isMistriSewa
+                      ? locale === "ne"
+                        ? "नमस्ते! मिस्त्री सेवामा स्वागत छ। मर्मत सेवा वा मिस्त्री दर्तासम्बन्धी कुनै सहयोग चाहिएमा तल मेसेज लेख्नुहोस् वा कलंकी अफिस सम्पर्क गर्नुहोस्:"
+                        : "Namaste! Welcome to Mistri Sewa. Write below for quick repair dispatch or Mistri signup support from our Kalanki office:"
+                      : dict.support.welcomeOnlineHome}
                 </Text>
                 <Pressable
                   onPress={() => void openExternal(PLATFORM_SUPPORT_CONFIG.mapNavigateUrl)}
@@ -442,7 +465,11 @@ export function FloatingWhatsAppChat({
                   placeholder={
                     isJobSewa
                       ? dict.support.messagePlaceholderJobSewa
-                      : dict.support.messagePlaceholderOnlineHome
+                      : isMistriSewa
+                        ? locale === "ne"
+                          ? "पाइप, बिजुली, एसी वा मिस्त्री दर्ताबारे लेख्नुहोस्..."
+                          : "Ask about home repairs, Mistri dispatch or signup..."
+                        : dict.support.messagePlaceholderOnlineHome
                   }
                   placeholderTextColor="#94a3b8"
                   multiline

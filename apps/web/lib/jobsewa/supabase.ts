@@ -297,15 +297,15 @@ export function normalizeToActiveSupabaseStorageUrl(
 
 export const BRAND_ASSETS = {
   get icon() {
-    return getSupabaseStorageUrl("brand/job-sewa-icon.png");
+    return "/seed-assets/brand/job-sewa-icon.png";
   },
   get logo() {
-    return getSupabaseStorageUrl("brand/job-sewa-logo.png");
+    return "/seed-assets/brand/job-sewa-logo.png";
   },
   get authLogo() {
-    return getSupabaseStorageUrl("brand/job-sewa-auth-logo.png");
+    return "/seed-assets/brand/job-sewa-auth-logo.png";
   },
   get banner() {
-    return getSupabaseStorageUrl("brand/job-sewa-banner.png");
+    return "/seed-assets/brand/job-sewa-banner.png";
   },
 };

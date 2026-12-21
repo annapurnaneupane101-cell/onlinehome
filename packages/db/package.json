@@ -12,6 +12,8 @@
     "db:validate": "node scripts/run-with-root-env.mjs prisma validate --schema=prisma/schema.prisma",
     "db:migrate:foundation": "node scripts/run-with-root-env.mjs node scripts/apply-foundation.mjs",
     "db:migrate:post-property": "node scripts/run-with-root-env.mjs node scripts/apply-post-property-migration.mjs",
+    "db:migrate:location-privacy": "node scripts/run-with-root-env.mjs node scripts/apply-location-privacy-migration.mjs",
+    "db:migrate:mistri-uber": "node scripts/run-with-root-env.mjs node scripts/apply-mistri-uber-migration.mjs",
     "db:seed": "node scripts/run-with-root-env.mjs node prisma/seed.mjs",
     "db:seed:demo": "node scripts/run-with-root-env.mjs node prisma/seed-demo.mjs",
     "typecheck": "tsc --noEmit"

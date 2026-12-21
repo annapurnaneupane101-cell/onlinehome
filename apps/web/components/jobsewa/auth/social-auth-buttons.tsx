@@ -7,6 +7,7 @@ import type { Provider } from "@supabase/supabase-js";
 import { createClient } from "@/lib/jobsewa/supabase";
 import { withBasePath } from "@/lib/jobsewa/utils";
 import { useJobPath } from "@/components/jobsewa/portal-link";
+import { ENABLE_FACEBOOK_AUTH } from "@/lib/auth/flags";
 
 type SocialProvider = Extract<Provider, "google" | "facebook">;
 
@@ -60,8 +61,19 @@ export default function SocialAuthButtons({
 
   const signIn = async (provider: SocialProvider) => {
     setPending(provider);
-    // Remember the chosen role for /auth/callback (used only for brand-new accounts).
+    // Remember the chosen role for callback (used only for brand-new accounts).
     document.cookie = `rs_signup_role=${role}; path=/; max-age=600; samesite=lax`;
+
+    const safeNextPath =
+      redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+        ? jp(redirectTo)
+        : jp("/jobs");
+
+    if (provider === "google") {
+      const startUrl = `${withBasePath("/api/auth/google/start")}?portal=jobsewa&role=${encodeURIComponent(role)}&next=${encodeURIComponent(safeNextPath)}`;
+      window.location.assign(startUrl);
+      return;
+    }
 
     const safeNext =
       redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
@@ -95,26 +107,17 @@ export default function SocialAuthButtons({
         Continue with Google
       </button>
 
-      <button
-        type="button"
-        onClick={() => signIn("facebook")}
-        disabled={pending !== null}
-        className={`${base} border border-[#1877F2] bg-[#1877F2] text-white hover:bg-[#0f6ae0] focus-visible:ring-[#1877F2]`}
-      >
-        {pending === "facebook" ? <Loader2 className="h-5 w-5 animate-spin" /> : <FacebookIcon />}
-        Continue with Facebook
-      </button>
-
-      <div className="relative py-2">
-        <div className="absolute inset-0 flex items-center" aria-hidden="true">
-          <span className="w-full border-t border-gray-200" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-3 font-medium tracking-wide text-muted-foreground">
-            or continue with email
-          </span>
-        </div>
-      </div>
+      {ENABLE_FACEBOOK_AUTH && (
+        <button
+          type="button"
+          onClick={() => signIn("facebook")}
+          disabled={pending !== null}
+          className={`${base} border border-[#1877F2] bg-[#1877F2] text-white hover:bg-[#0f6ae0] focus-visible:ring-[#1877F2]`}
+        >
+          {pending === "facebook" ? <Loader2 className="h-5 w-5 animate-spin" /> : <FacebookIcon />}
+          Continue with Facebook
+        </button>
+      )}
     </div>
   );
 }

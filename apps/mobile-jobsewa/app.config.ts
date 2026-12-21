@@ -74,7 +74,7 @@ const config: ExpoConfig = {
   name: "Job Sewa",
   slug: "jobsewa",
   owner: "ashokabrother",
-  version: "1.0.1",
+  version: "1.0.5",
   orientation: "portrait",
   scheme: "jobsewa",
   icon: "./assets/icon.png",
@@ -84,6 +84,8 @@ const config: ExpoConfig = {
     bundleIdentifier: "org.jobsewa.app",
     associatedDomains: ["applinks:www.jobsewa.org", "applinks:jobsewa.org"],
     infoPlist: {
+      NSLocationWhenInUseUsageDescription:
+        "Job Sewa uses your approximate city location to highlight nearby jobs across Nepal.",
       NSPhotoLibraryUsageDescription:
         "Upload your CV or resume inside Job Sewa.",
     },
@@ -96,7 +98,14 @@ const config: ExpoConfig = {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#0d3056",
     },
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: [
+      "ACCESS_COARSE_LOCATION",
+      "POST_NOTIFICATIONS",
+    ],
+    blockedPermissions: [
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+    ],
     intentFilters: [
       {
         action: "VIEW",
@@ -125,6 +134,14 @@ const config: ExpoConfig = {
         image: "./assets/splash-icon.png",
         resizeMode: "contain",
         backgroundColor: "#0d3056",
+      },
+    ],
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission:
+          "Job Sewa uses your approximate city location to highlight nearby jobs across Nepal.",
+        isAndroidBackgroundLocationEnabled: false,
       },
     ],
     "expo-secure-store",

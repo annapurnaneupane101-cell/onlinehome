@@ -28,6 +28,7 @@ interface LocaleContextValue {
   t: (key: string) => string;
   localizePath: (path: string) => string;
   switchLocale: (next: Locale) => void;
+  applyAutoLocale: (next: Locale) => void;
 }
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
@@ -73,9 +74,16 @@ export function LocaleProvider({
     [pathname, router],
   );
 
+  const applyAutoLocale = useCallback((next: Locale) => {
+    setLocale(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = next;
+    }
+  }, []);
+
   const value = useMemo<LocaleContextValue>(
-    () => ({ locale, dict, t, localizePath, switchLocale }),
-    [dict, locale, localizePath, switchLocale, t],
+    () => ({ locale, dict, t, localizePath, switchLocale, applyAutoLocale }),
+    [applyAutoLocale, dict, locale, localizePath, switchLocale, t],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
@@ -91,6 +99,7 @@ export function useLocale(): LocaleContextValue {
       t: (key: string) => translate(WEB_DEFAULT_LOCALE, key),
       localizePath: (path: string) => withLocalePrefix(path, WEB_DEFAULT_LOCALE),
       switchLocale: () => {},
+      applyAutoLocale: () => {},
     };
   }
   return ctx;

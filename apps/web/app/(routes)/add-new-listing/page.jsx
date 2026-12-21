@@ -48,6 +48,7 @@ import {
 } from "@onlinehome/schemas";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
+import { FreeOsmLocationPicker } from "@/components/FreeOsmLocationPicker";
 
 const GUEST_CLAIM_STORAGE_KEY = "oh_guest_pending_claim_v1";
 
@@ -726,18 +727,18 @@ export default function AddNewListing() {
             </div>
           </section>
 
-          {/* ================= STEP 3: APPROXIMATE LOCATION (OPTIONAL) ================= */}
+          {/* ================= STEP 3: EXACT HOUSE LOCATION PIN (100% FREE OSM MAP) ================= */}
           <section className="rounded-2xl bg-white border border-slate-200/90 shadow-xs p-5 sm:p-6 space-y-4">
             <div className="flex items-start gap-3">
               <StepBadge number={3} />
               <div>
                 <h2 className="text-xl font-black text-slate-900">
-                  {isNe ? "अनुमानित स्थान (ऐच्छिक)" : "Approximate Location (Optional)"}
+                  {isNe ? "घर/प्रोपर्टीको सही लोकेसन पिन गर्नुहोस्" : "Pin Exact Property Location"}
                 </h2>
                 <p className="text-sm text-slate-500 font-medium">
                   {isNe
-                    ? "क्षेत्र वा टोलको नाम लेख्नुहोस् वा तलबाट छान्नुहोस्।"
-                    : "Enter the neighborhood or tap a popular area below."}
+                    ? "नक्सामा ठ्याक्कै घरको ठाउँ पिन गर्नुहोस्। यो डाटाबेसमा गोप्य रहन्छ र सार्वजनिक नक्सामा करिब १५० मि. फरक देखाइन्छ।"
+                    : "Pin the exact house/land spot below. Stored privately in our database — publicly offset (~150m) for your privacy."}
                 </p>
               </div>
             </div>
@@ -781,15 +782,20 @@ export default function AddNewListing() {
               })}
             </div>
 
-            {/* Explicit Approximate Privacy Notice */}
-            <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3.5 flex items-start gap-2.5">
-              <ShieldCheck className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
-              <p className="text-xs sm:text-sm font-semibold text-emerald-950 leading-relaxed">
-                {isNe
-                  ? "गोपनीयता सुरक्षा: तपाईंको घरको ठ्याक्कै ठेगाना सार्वजनिक गरिँदैन। जानिबुझी नक्सामा करिब ४५० मिटरको अनुमानित क्षेत्र मात्र देखाइन्छ।"
-                  : "Privacy Protection: Your exact house pin is never shown publicly. We purposefully display only an approximate ~450m neighborhood circle to keep owners safe."}
-              </p>
-            </div>
+            <FreeOsmLocationPicker
+              value={coordinates}
+              onChange={(picked) => {
+                setCoordinates({ lat: picked.lat, lng: picked.lng });
+                if (picked.address && !address.trim()) {
+                  setAddress(picked.address);
+                }
+              }}
+              title={
+                isNe
+                  ? "घरको सही स्थान नक्सामा पिन गर्नुहोस् (निःशुल्क)"
+                  : "Drop Exact Pin on Free OpenStreetMap"
+              }
+            />
           </section>
 
           {/* ================= STEP 4: FACILITIES (OPTIONAL) ================= */}

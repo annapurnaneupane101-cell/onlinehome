@@ -1,130 +1,146 @@
 import React from "react";
+import Link from "next/link";
 import {
+  TrashIcon,
   ShieldCheckIcon,
-  DocumentTextIcon,
-  FingerPrintIcon,
-  LockClosedIcon,
-  UserIcon,
-  PhoneIcon
+  PhoneIcon,
+  EnvelopeIcon,
+  ClockIcon,
 } from "@heroicons/react/24/outline";
+import { AccountDeletionForm } from "@/components/legal/AccountDeletionForm";
 
-export default function PrivacyPolicy() {
-  // Policy data with icons
-  const policies = [
-    {
-      title: "तपाईंको जानकारी कसरी संकलन गरिन्छ ?",
-      description:
-        "तपाईंले हामीलाई प्रदान गरेको जानकारी तेस्रो पक्षसँग संग कदापि शेयर गरिनेछैन, हामी तपाईंको व्यक्तिगत जानकारीलाई तपाईंको सेवा अनुभवलाई अनुकूलन गर्न, तपाईंको प्रोफाइल बनाउन, र तपाईंलाई आवश्यक सम्पत्तिको जानकारी प्रदान गर्नको लागि संकलन गर्छौं। यो जानकारीमा तपाईंको नाम, इमेल ठेगाना, फोन नम्बर, र तपाईंको रुचि भएका सम्पत्तिहरू समावेश हुन सक्छ ।",
-      icon: DocumentTextIcon,
-    },
-    {
-      title: "हामीले तपाईंको जानकारी कसरी प्रयोग गर्छौं?",
-      description:
-        "तपाईंले प्रदान गरेको जानकारीलाई हामी तपाईंलाई उपयुक्त सम्पत्तिहरूको सुझाव दिन, मार्केटिंग ईमेलहरू पठाउन, र वेबसाइटको प्रदर्शनलाई सुधार गर्न प्रयोग गर्छौं। तपाईंले हामीलाई प्रदान गरेको जानकारी तेस्रो पक्षसँग साझा गरिँदैन",
-      icon: UserIcon,
-    },
-    {
-      title: "कुकीहरू र ट्र्याकिङ टेक्नोलोजी",
-      description:
-        "हाम्रो वेबसाइटमा तपाईंको अनुभवलाई सुधार गर्न र तपाईंको प्राथमिकतालाई ट्र्याक गर्नका लागि हामी कुकीहरू प्रयोग गर्छौं। कुकीहरूले तपाईंको ब्राउजिङ अनुभवलाई अनुकूलित गर्न र तपाईंलाई पहिचान गर्न मद्दत पुर्‍याउँछ।",
-      icon: FingerPrintIcon,
-    },
-    {
-      title: "तपाईंको जानकारीको सुरक्षाको लागि हामी के गर्छौं?",
-      description:
-        "हामी तपाईंको व्यक्तिगत जानकारीलाई सुरक्षित राख्न उच्च स्तरको सुरक्षा प्रविधिहरू प्रयोग गर्छौं। तपाईंको डाटा अनधिकृत पहुँच, परिवर्तन, वा नष्ट हुनबाट सुरक्षित छ।",
-      icon: LockClosedIcon,
-    },
-    {
-      title: "तपाईंको अधिकारहरू",
-      description:
-        "तपाईंलाई तपाईंको व्यक्तिगत जानकारीमा पहुँच गर्न, सुधार गर्न, वा हटाउन अनुरोध गर्ने अधिकार छ। यदि तपाईंले हामीसँग आफ्नो जानकारीको प्रयोग सम्बन्धी कुनै प्रश्न वा चिन्ता राख्नुहुन्छ भने, कृपया हामीलाई सम्पर्क गर्न नहिचकिचाउनुहोस्।",
-      icon: ShieldCheckIcon,
-    },
-    {
-      title: "सम्पर्क जानकारी",
-      description:
-        "यदि तपाईं हाम्रो गोपनीयता नीतिबारे थप जानकारी चाहनुहुन्छ भने, कृपया हामीलाई फोन नम्बर +977 9851-331644 मा सम्पर्क गर्नुहोस्, वा हाम्रो इमेल nepalhomeland100@gmail.com मार्फत सन्देश पठाउन सक्नुहुन्छ।",
-      icon: PhoneIcon,
-    },
-  ];
+export const metadata = {
+  title: "Account & Data Deletion Policy | OnlineHome Nepal & Mistri Sewa",
+  description:
+    "How to permanently delete your Online Home (com.org.onlinehome), Mistri Sewa (np.com.mistrisewa.app), or onlinehome.com.np account and personal data.",
+  alternates: {
+    canonical: "https://onlinehome.com.np/data-deletion-policy",
+  },
+};
 
+export default function DataDeletionPolicyPage() {
   return (
-    <div className="bg-white py-16 px-4">
-      <div className="container mx-auto max-w-4xl">
+    <main className="min-h-screen bg-slate-50 py-12 sm:py-16 px-4">
+      <div className="container mx-auto max-w-4xl space-y-8">
         {/* Header */}
-        <div className="text-center mb-12">
-          <div className="inline-block p-3 bg-blue-100 rounded-full mb-4">
-            <ShieldCheckIcon className="w-8 h-8 text-blue-600" />
+        <header className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm">
+          <div className="inline-flex items-center gap-2 rounded-full bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-700 mb-4">
+            <TrashIcon className="h-4 w-4" />
+            <span>OnlineHome Nepal · Mistri Sewa · Job Sewa</span>
           </div>
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-3">
-            गोपनीयता नीति
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            Account &amp; Data Deletion Policy / खाता तथा डाटा हटाउने नीति
           </h1>
-          <div className="h-1 w-20 bg-blue-600 mx-auto mb-6"></div>
-          <p className="text-gray-600 max-w-2xl mx-auto">
-            हामी तपाईंको गोपनीयता र सुरक्षालाई महत्व दिन्छौं
+          <p className="mt-3 text-sm sm:text-base text-slate-600">
+            Last Updated: <strong>December 21, 2026</strong> · Developer:{" "}
+            <strong>Ashok Neupane</strong> · Support:{" "}
+            <strong>onlinehomektm@gmail.com</strong>
           </p>
-        </div>
+          <p className="mt-4 text-sm sm:text-base text-slate-700 leading-relaxed">
+            You can request permanent deletion of your <strong>Online Home</strong> (
+            <code>com.org.onlinehome</code>), <strong>Mistri Sewa</strong> (
+            <code>np.com.mistrisewa.app</code>), or <strong>Job Sewa</strong> (
+            <code>org.jobsewa.app</code>) account and all associated personal data at any time using
+            the online form below, via email, or by phone/WhatsApp.
+          </p>
+        </header>
 
-        {/* Policies List */}
-        <div className="space-y-6">
-          {policies.map((policy, index) => (
-            <div 
-              key={index} 
-              className="border-b border-gray-200 pb-6 last:border-b-0"
-            >
-              <div className="flex items-start">
-                <div className="bg-blue-100 p-2 rounded-lg text-blue-600 mr-4 mt-1.5 flex-shrink-0">
-                  <policy.icon className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold text-gray-800 mb-2">
-                    {policy.title}
-                  </h3>
-                  <p className="text-gray-600">
-                    {policy.description}
-                  </p>
-                </div>
+        {/* Online Deletion Request Form */}
+        <AccountDeletionForm defaultApp="onlinehome" supportEmail="onlinehomektm@gmail.com" />
+
+        {/* Alternative Contact Options */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-4">
+          <h2 className="text-xl font-bold text-slate-900">
+            Direct Contact Options (प्रत्यक्ष सम्पर्क विकल्पहरू)
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <EnvelopeIcon className="h-5 w-5 text-blue-600" />
+                <span>Email Support</span>
               </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Contact Box */}
-        <div className="mt-12 bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <div className="flex flex-col md:flex-row items-center justify-between">
-            <div className="mb-6 md:mb-0">
-              <h3 className="text-lg font-semibold text-gray-800 mb-1">थप प्रश्नहरू छन्?</h3>
-              <p className="text-gray-600">
-                हामीलाई फोन वा इमेल मार्फत सम्पर्क गर्नुहोस्
+              <p className="text-sm text-slate-700">
+                Email{" "}
+                <a
+                  href="mailto:onlinehomektm@gmail.com?subject=Account%20Deletion%20Request"
+                  className="font-bold text-blue-700 underline underline-offset-4"
+                >
+                  onlinehomektm@gmail.com
+                </a>{" "}
+                from your registered account email stating which app account you want deleted.
               </p>
             </div>
-            <div className="flex gap-4">
-              <a 
-                href="tel:+9779851331644" 
-                className="inline-flex items-center justify-center bg-blue-600 text-white px-4 py-2 rounded font-medium hover:bg-blue-700 transition-colors"
-              >
-                <PhoneIcon className="w-4 h-4 mr-2" />
-                +977 9851-331644
-              </a>
-              <a 
-                href="mailto:nepalhomeland100@gmail.com" 
-                className="inline-flex items-center justify-center bg-gray-100 text-gray-800 border border-gray-300 px-4 py-2 rounded font-medium hover:bg-gray-200 transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 mr-2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
-                </svg>
-                इमेल
-              </a>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <PhoneIcon className="h-5 w-5 text-emerald-600" />
+                <span>Phone / WhatsApp (Kalanki Office)</span>
+              </div>
+              <p className="text-sm text-slate-700">
+                Call or WhatsApp{" "}
+                <a
+                  href="tel:+9779851331644"
+                  className="font-bold text-emerald-700 underline underline-offset-4"
+                >
+                  +977 9851331644
+                </a>{" "}
+                with your registered email/phone for quick identity verification.
+              </p>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Last Updated */}
-        <div className="text-center text-gray-500 mt-8 text-sm">
-          अन्तिम अपडेट: {new Date().toLocaleDateString()}
-        </div>
+        {/* Deleted vs Retained Breakdown */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheckIcon className="h-6 w-6 text-blue-600" />
+            <h2 className="text-xl font-bold text-slate-900">
+              What Data Is Deleted &amp; Processing Timeline
+            </h2>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+              <h3 className="font-bold text-emerald-950">Permanently Deleted</h3>
+              <ul className="list-disc pl-5 space-y-1 text-sm text-emerald-900">
+                <li>Authentication account (Supabase Auth &amp; Google OAuth link)</li>
+                <li>Name, email address, profile photo, and contact phone number</li>
+                <li>Saved location pins, property requests, and Mistri Sewa repair requests</li>
+                <li>Uploaded property photos, repair photos, or CVs</li>
+                <li>Push notification tokens and saved preferences</li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
+              <h3 className="font-bold text-amber-950">Limited Legal Retention</h3>
+              <ul className="list-disc pl-5 space-y-1 text-sm text-amber-900">
+                <li>
+                  Completed financial or tax invoice records (if any) may be retained in minimal
+                  anonymized form only as required by applicable Nepal law.
+                </li>
+                <li>
+                  Automated database backups rotate out permanently within <strong>30 days</strong>.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl bg-slate-100 p-4 text-sm text-slate-700">
+            <ClockIcon className="h-5 w-5 shrink-0 text-slate-600 mt-0.5" />
+            <p>
+              <strong>Timeline:</strong> Requests are verified and completed within{" "}
+              <strong>7 business days</strong> (and fully cleared from backups within 30 days). Read
+              our full{" "}
+              <Link
+                href="/privacy-policy"
+                className="font-bold text-blue-700 underline underline-offset-4"
+              >
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

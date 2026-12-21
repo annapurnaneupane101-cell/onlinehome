@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { submitEmployerOnboardingJobAction } from "@/actions/agency";
 import { switchUserRoleAction } from "@/actions/auth";
 import { useJobPath } from "@/components/jobsewa/portal-link";
+import { FreeOsmLocationPicker } from "@/components/FreeOsmLocationPicker";
 
 interface EmployerOnboardingFormProps {
   defaultName?: string;
@@ -46,6 +47,10 @@ export function EmployerOnboardingForm({
   const [minSalary, setMinSalary] = useState("");
   const [maxSalary, setMaxSalary] = useState("");
   const [location, setLocation] = useState("Kathmandu, Nepal");
+  const [businessCoords, setBusinessCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [jobType, setJobType] = useState("full-time");
   const [description, setDescription] = useState("");
 
@@ -112,6 +117,9 @@ export function EmployerOnboardingForm({
         minSalary,
         maxSalary,
         location,
+        exactAddress: location,
+        exactLat: businessCoords?.lat ?? null,
+        exactLng: businessCoords?.lng ?? null,
         jobType,
         description,
       });
@@ -367,6 +375,24 @@ export function EmployerOnboardingForm({
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <FreeOsmLocationPicker
+              value={businessCoords}
+              onChange={(picked) => {
+                setBusinessCoords({ lat: picked.lat, lng: picked.lng });
+                if (
+                  picked.address &&
+                  (!location.trim() || location.trim() === "Kathmandu, Nepal")
+                ) {
+                  setLocation(picked.address);
+                }
+              }}
+              title="Pin Exact Business / Workplace Location (100% Free Map)"
+              subtitle="Stored privately for Kalanki Office verification; publicly offset (~150m) to protect privacy."
+              heightClass="h-[220px] sm:h-[250px]"
+            />
           </div>
 
           <div className="sm:col-span-2">

@@ -76,11 +76,11 @@ function getPostedAgoText(createdAt, isNe) {
 }
 
 function ViewListing({ initialListing = null, listingId = "" }) {
-  const { user, openAuthModal } = useAuth();
+  const { user, authMe, openAuthModal } = useAuth();
   const { locale, localizePath } = useLocale();
   const isNe = locale === "ne";
 
-  const [listingDetail] = useState(initialListing);
+  const [listingDetail, setListingDetail] = useState(initialListing);
   const [timeUntilVacant, setTimeUntilVacant] = useState({
     days: 0,
     hours: 0,
@@ -89,6 +89,44 @@ function ViewListing({ initialListing = null, listingId = "" }) {
   });
   const [showVacancyCountdown, setShowVacancyCountdown] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+
+  // Sync exact location unlock when signed-in viewer is admin, agent, owner, or Kalanki-approved
+  useEffect(() => {
+    if (!initialListing?.id) return;
+    if (!user) {
+      setListingDetail(initialListing);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/v1/properties/${initialListing.id}?lang=${locale}`, {
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.ok || !json?.data) return;
+        const apiItem = json.data;
+        if (apiItem.isExactLocationUnlocked) {
+          setListingDetail((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  coordinates: apiItem.coordinates ?? prev.coordinates,
+                  real_address_: apiItem.realAddress ?? prev.real_address_,
+                  isExactLocationUnlocked: true,
+                }
+              : prev,
+          );
+        } else {
+          setListingDetail(initialListing);
+        }
+      })
+      .catch(() => null);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialListing, user, authMe?.exactLocationApproved, locale]);
 
   // Restore saved state from localStorage
   useEffect(() => {

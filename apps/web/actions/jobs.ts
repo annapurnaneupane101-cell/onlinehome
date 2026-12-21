@@ -1,7 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { autoTranslateJobToNepali } from '@onlinehome/core';
+import {
+  autoTranslateJobToNepali,
+  upsertPrivateExactLocation,
+} from '@onlinehome/core';
 import { prisma } from '@/lib/jobsewa/prisma';
 import { getCurrentUser } from '@/actions/auth';
 import { sanitizeImageSrc } from '@/lib/jobsewa/utils';
@@ -432,7 +435,63 @@ export async function saveJobVacancyAction(
       'bachelor';
     const expiresAtRaw = formData.get('expiresAt') || formData.get('deadline');
     const expiresAt = expiresAtRaw ? new Date(String(expiresAtRaw)).toISOString() : null;
+    const exactLatRaw = formData.get('exactLat') ?? formData.get('latitude');
+    const exactLngRaw = formData.get('exactLng') ?? formData.get('longitude');
+    const exactLat =
+      exactLatRaw !== null && exactLatRaw !== '' ? Number(exactLatRaw) : NaN;
+    const exactLng =
+      exactLngRaw !== null && exactLngRaw !== '' ? Number(exactLngRaw) : NaN;
+    const hasExactPin =
+      Number.isFinite(exactLat) &&
+      Number.isFinite(exactLng) &&
+      exactLat >= -90 &&
+      exactLat <= 90 &&
+      exactLng >= -180 &&
+      exactLng <= 180;
+    const exactAddress =
+      formData.get('exactAddress')?.toString().trim() || location;
     const nowIso = new Date().toISOString();
+
+    const saveBusinessExactPin = async (targetJobId: number) => {
+      if (!hasExactPin) return;
+      try {
+        const { publicCoords } = await upsertPrivateExactLocation(
+          'job',
+          String(targetJobId),
+          exactLat,
+          exactLng,
+          exactAddress,
+        );
+        await prisma.job
+          .update({
+            where: { id: targetJobId },
+            data: {
+              publicLatitude: publicCoords.lat,
+              publicLongitude: publicCoords.lng,
+            },
+          })
+          .catch(() => null);
+
+        const empPin = await upsertPrivateExactLocation(
+          'employer',
+          String(userId),
+          exactLat,
+          exactLng,
+          exactAddress,
+        );
+        await prisma.employer
+          .update({
+            where: { id: userId },
+            data: {
+              publicLatitude: empPin.publicCoords.lat,
+              publicLongitude: empPin.publicCoords.lng,
+            },
+          })
+          .catch(() => null);
+      } catch (pinErr) {
+        console.warn('[saveJobVacancyAction] Exact location pin sync skipped:', pinErr);
+      }
+    };
 
     // Receive-Only Rule: NEVER push new or updated jobs to ROOMSEWA_API_BASE_URL.
     // All job creation and editing is saved exclusively in our Supabase database.
@@ -473,6 +532,7 @@ export async function saveJobVacancyAction(
       existing.updated_at = nowIso;
 
       await saveSupabaseDb(db);
+      await saveBusinessExactPin(id);
       invalidateJobCatalogCache();
       revalidatePath('/jobs');
       revalidatePath('/jobs/browse');
@@ -523,6 +583,7 @@ export async function saveJobVacancyAction(
 
     db.jobs.unshift(created);
     await saveSupabaseDb(db);
+    await saveBusinessExactPin(nextId);
     invalidateJobCatalogCache();
 
     revalidatePath('/jobs');

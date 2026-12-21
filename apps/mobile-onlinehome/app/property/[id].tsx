@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Dimensions,
   FlatList,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { formatNpr } from "@onlinehome/i18n";
+import { buildPlatformWhatsAppUrl } from "@onlinehome/schemas";
 import {
   Badge,
   Button,
@@ -33,12 +35,28 @@ export default function PropertyDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, fs, lh, ico } = useTheme();
-  const { publicData, openWebTool, dict, locale } = useMobileApp();
+  const { api, authMe, session, publicData, openWebTool, openAuthModal, dict, locale } =
+    useMobileApp();
   const [activeSlide, setActiveSlide] = useState(0);
 
   const query = useQuery({
-    queryKey: ["property", id, locale],
-    queryFn: () => publicData.getPropertyById(String(id)),
+    queryKey: [
+      "property",
+      id,
+      locale,
+      Boolean(session),
+      Boolean(authMe?.exactLocationApproved),
+    ],
+    queryFn: async () => {
+      if (session) {
+        try {
+          return await api.properties.getById(String(id));
+        } catch {
+          // Fallback to direct public read if API unreachable
+        }
+      }
+      return publicData.getPropertyById(String(id));
+    },
     enabled: Boolean(id),
   });
 
@@ -302,64 +320,163 @@ export default function PropertyDetailScreen() {
             </Card>
           ) : null}
 
-          {/* Approximate Neighborhood Privacy Card (~450m Area on Purpose) */}
+          {/* Privacy-Protected (~150m Offset) or Kalanki-Approved Exact Location Card */}
           <Card
             style={[
               {
                 marginBottom: 14,
                 gap: 9,
-                backgroundColor: "#ecfdf5",
-                borderColor: "#6ee7b7",
+                backgroundColor: item.isExactLocationUnlocked ? "#ecfdf5" : "#fffbeb",
+                borderColor: item.isExactLocationUnlocked ? "#6ee7b7" : "#fde68a",
               },
             ]}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
-                <Ionicons name="location" size={ico(20)} color="#047857" />
-                <Text style={{ color: "#064e3b", fontSize: fs(15.5), fontWeight: "900", flex: 1 }}>
-                  {locale === "ne" ? "अनुमानित स्थान (~४५० मी.)" : "Approximate Location (~450m)"}
-                </Text>
-              </View>
-              <Badge label={locale === "ne" ? "गोप्य क्षेत्र" : "Privacy Zone"} tone="success" />
-            </View>
-            <Text
+            <View
               style={{
-                color: "#065f46",
-                fontSize: fs(13.5),
-                lineHeight: lh(13.5, 1.42),
-                fontWeight: "600",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
               }}
             >
-              {locale === "ne"
-                ? `${item.address} — घरधनीको गोपनीयता जोगाउन जानिबुझी अनुमानित क्षेत्र मात्र देखाइएको छ। वास्तविक ठेगाना अनलाइनहोम प्रमाणीकरणपछि उपलब्ध गराइन्छ।`
-                : `${item.address} — Approximate area is shown on purpose to protect owner privacy. Exact house location is shared only after OnlineHome verification.`}
-            </Text>
-            <Pressable
-              onPress={() =>
-                openWebTool({
-                  path: `/view-listing/${item.id}`,
-                  title: locale === "ne" ? "अनुमानित नक्सा क्षेत्र" : "Approximate Area Map",
-                })
-              }
-              style={({ pressed }) => [
-                {
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  backgroundColor: "#047857",
-                  borderRadius: 11,
-                  paddingVertical: 10,
-                  marginTop: 2,
-                  opacity: pressed ? 0.88 : 1,
-                },
-              ]}
-            >
-              <Ionicons name="map-outline" size={ico(18)} color="#ffffff" />
-              <Text style={{ color: "#ffffff", fontSize: fs(14), fontWeight: "900" }}>
-                {locale === "ne" ? "नक्सामा अनुमानित क्षेत्र हेर्नुहोस्" : "View Approximate Area on Map"}
-              </Text>
-            </Pressable>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
+                <Ionicons
+                  name={item.isExactLocationUnlocked ? "shield-checkmark" : "lock-closed"}
+                  size={ico(20)}
+                  color={item.isExactLocationUnlocked ? "#047857" : "#b45309"}
+                />
+                <Text
+                  style={{
+                    color: item.isExactLocationUnlocked ? "#064e3b" : "#78350f",
+                    fontSize: fs(15.5),
+                    fontWeight: "900",
+                    flex: 1,
+                  }}
+                >
+                  {item.isExactLocationUnlocked
+                    ? dict.location.exactUnlockedBadge
+                    : dict.location.approxPrivacyBadge}
+                </Text>
+              </View>
+              <Badge
+                label={
+                  item.isExactLocationUnlocked
+                    ? locale === "ne"
+                      ? "प्रमाणित"
+                      : "Verified"
+                    : locale === "ne"
+                      ? "~१५० मि."
+                      : "~150m Offset"
+                }
+                tone={item.isExactLocationUnlocked ? "success" : "warning"}
+              />
+            </View>
+
+            {item.isExactLocationUnlocked ? (
+              <>
+                <Text
+                  style={{
+                    color: "#065f46",
+                    fontSize: fs(14),
+                    lineHeight: lh(14, 1.42),
+                    fontWeight: "700",
+                  }}
+                >
+                  {item.realAddress || item.address}
+                </Text>
+                {item.coordinates ? (
+                  <Button
+                    title={
+                      locale === "ne"
+                        ? "Google Maps मा सही लोकेसन खोल्नुहोस्"
+                        : "Open Exact Pin in Maps"
+                    }
+                    icon="navigate-outline"
+                    size="sm"
+                    onPress={() =>
+                      void Linking.openURL(
+                        `https://www.google.com/maps?q=${encodeURIComponent(
+                          `${item.coordinates!.lat},${item.coordinates!.lng}`,
+                        )}`,
+                      )
+                    }
+                  />
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Text
+                  style={{
+                    color: "#78350f",
+                    fontSize: fs(13.5),
+                    lineHeight: lh(13.5, 1.42),
+                    fontWeight: "600",
+                  }}
+                >
+                  {dict.location.privacyOffsetBanner}
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  {!session ? (
+                    <Button
+                      title={dict.nav.login}
+                      icon="log-in-outline"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => openAuthModal()}
+                      style={{ flex: 1 }}
+                    />
+                  ) : null}
+                  <Button
+                    title={
+                      locale === "ne" ? "कलंकी अफिस सम्पर्क" : "Contact Kalanki Office"
+                    }
+                    icon="logo-whatsapp"
+                    size="sm"
+                    onPress={() =>
+                      void Linking.openURL(
+                        buildPlatformWhatsAppUrl(
+                          `Namaste OnlineHome Kalanki Office, I would like exact location access for Property #${item.id}: ${item.title}.${
+                            authMe?.email ? ` Account: ${authMe.email}` : ""
+                          }`,
+                        ),
+                      )
+                    }
+                    style={{ flex: 1 }}
+                  />
+                </View>
+                <Pressable
+                  onPress={() =>
+                    openWebTool({
+                      path: `/view-listing/${item.id}`,
+                      title:
+                        locale === "ne"
+                          ? "अनुमानित नक्सा क्षेत्र"
+                          : "Approximate Area Map",
+                    })
+                  }
+                  style={({ pressed }) => [
+                    {
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      backgroundColor: "#047857",
+                      borderRadius: 11,
+                      paddingVertical: 10,
+                      marginTop: 2,
+                      opacity: pressed ? 0.88 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="map-outline" size={ico(18)} color="#ffffff" />
+                  <Text style={{ color: "#ffffff", fontSize: fs(14), fontWeight: "900" }}>
+                    {locale === "ne"
+                      ? "नक्सामा अनुमानित क्षेत्र हेर्नुहोस्"
+                      : "View Approximate Area on Map"}
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </Card>
 
           <Card

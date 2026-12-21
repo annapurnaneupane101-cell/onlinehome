@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail, Loader2, ShieldCheck, LogIn } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
+import { ENABLE_FACEBOOK_AUTH } from "@/lib/auth/flags";
 import { toast } from "sonner";
 
 const GoogleIcon = () => (
@@ -43,6 +44,7 @@ const LoginNew = () => {
   );
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,6 +67,12 @@ const LoginNew = () => {
     const resetStatus = searchParams?.get("reset");
     if (resetStatus === "success") {
       toast.success("Password has been reset successfully. Please log in.");
+    }
+    const oauthErr = searchParams?.get("error");
+    if (oauthErr === "oauth_cancelled") {
+      setError("Google sign-in was cancelled.");
+    } else if (oauthErr === "oauth_failed" || oauthErr === "oauth_server_error") {
+      setError("Could not complete Google sign-in. Please try again.");
     }
   }, [searchParams]);
 
@@ -135,7 +143,7 @@ const LoginNew = () => {
 
       <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-7 px-5 sm:px-8 shadow-xl shadow-slate-900/5 border border-slate-200/90 rounded-3xl space-y-5">
-          {/* Large Official Google & Facebook Sign-In Buttons */}
+          {/* Hero 1-Tap Google Sign-In */}
           <div className="space-y-3">
             <button
               type="button"
@@ -151,27 +159,33 @@ const LoginNew = () => {
               <span>{dict.auth.continueGoogle}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => void handleOAuth("facebook")}
-              disabled={isLoading}
-              className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
-            >
-              {pendingProvider === "facebook" ? (
-                <Loader2 className="h-6 w-6 animate-spin text-white" />
-              ) : (
-                <FacebookIcon />
-              )}
-              <span>{dict.auth.continueFacebook}</span>
-            </button>
-          </div>
+            {ENABLE_FACEBOOK_AUTH && (
+              <button
+                type="button"
+                onClick={() => void handleOAuth("facebook")}
+                disabled={isLoading}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3.5 rounded-2xl bg-[#1877F2] px-4 py-3 text-base font-extrabold text-white shadow-sm hover:bg-[#166fe5] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                {pendingProvider === "facebook" ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
+                ) : (
+                  <FacebookIcon />
+                )}
+                <span>{dict.auth.continueFacebook}</span>
+              </button>
+            )}
 
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-slate-200" />
-            <span className="bg-white px-3 text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap">
-              {dict.auth.orEmail}
-            </span>
-            <div className="w-full border-t border-slate-200" />
+            {!showEmailForm && (
+              <button
+                type="button"
+                onClick={() => setShowEmailForm(true)}
+                disabled={isLoading}
+                className="flex w-full min-h-[52px] items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 py-3 text-base font-extrabold text-slate-800 hover:bg-slate-100 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+              >
+                <Mail className="h-5 w-5 text-emerald-700" />
+                <span>{dict.auth.continueEmail}</span>
+              </button>
+            )}
           </div>
 
           {error && (
@@ -180,7 +194,17 @@ const LoginNew = () => {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          {showEmailForm && (
+            <>
+              <div className="relative flex items-center justify-center">
+                <div className="w-full border-t border-slate-200" />
+                <span className="bg-white px-3 text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap">
+                  {dict.auth.orEmail}
+                </span>
+                <div className="w-full border-t border-slate-200" />
+              </div>
+
+              <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="email" className="block text-sm font-bold text-slate-800 mb-1.5">
                 {dict.auth.email}
@@ -251,6 +275,8 @@ const LoginNew = () => {
               <span>{pendingProvider === "email" ? "Signing in..." : dict.auth.signIn}</span>
             </button>
           </form>
+            </>
+          )}
         </div>
       </div>
     </div>

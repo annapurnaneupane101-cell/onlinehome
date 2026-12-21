@@ -46,6 +46,8 @@ apps/mobile-onlinehome/android/
 apps/mobile-onlinehome/ios/
 apps/mobile-jobsewa/android/
 apps/mobile-jobsewa/ios/
+apps/mobile-mistrisewa/android/
+apps/mobile-mistrisewa/ios/
 **/google-services.json
 **/GoogleService-Info.plist
 playstore-assets/*.aab

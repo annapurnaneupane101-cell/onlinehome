@@ -95,9 +95,11 @@ export function FreeJobNeedCard() {
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
               {dict.jobs.jobNeedTitle}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              {dict.jobs.jobNeedSubtitle}
-            </p>
+            {dict.jobs.jobNeedSubtitle ? (
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                {dict.jobs.jobNeedSubtitle}
+              </p>
+            ) : null}
           </div>
         </div>
         <Link
